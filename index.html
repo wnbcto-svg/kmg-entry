@@ -1,0 +1,136 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KMG LINE連携テスト</title>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f4f6f8;
+      padding: 20px;
+      color: #333;
+    }
+
+    .card {
+      max-width: 500px;
+      margin: auto;
+      background: white;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px #00000010;
+    }
+
+    h2 {
+      color: #06c755;
+    }
+
+    .label {
+      font-size: 13px;
+      color: #777;
+      margin-top: 20px;
+    }
+
+    .value {
+      padding: 12px;
+      background: #f4f6f8;
+      border-radius: 6px;
+      overflow-wrap: anywhere;
+    }
+
+    #status {
+      color: #06c755;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+
+  <h2>KMG LINE連携テスト</h2>
+
+  <p id="status">LINE認証中...</p>
+
+  <div class="label">LINEユーザーID</div>
+  <div class="value" id="userId">取得中...</div>
+
+  <div class="label">LINE表示名</div>
+  <div class="value" id="displayName">取得中...</div>
+
+  <div class="label">研究事務局の友だち登録状態</div>
+  <div class="value" id="friendship">確認中...</div>
+
+  <div class="label">LINEアプリ内からのアクセス</div>
+  <div class="value" id="environment">確認中...</div>
+
+</div>
+
+<script>
+
+async function main() {
+
+  try {
+
+    await liff.init({
+      liffId: "2013016114-W2juoAku"
+    });
+
+    if (!liff.isLoggedIn()) {
+      liff.login();
+      return;
+    }
+
+    const profile = await liff.getProfile();
+
+    document.getElementById("userId").textContent =
+      profile.userId;
+
+    document.getElementById("displayName").textContent =
+      profile.displayName;
+
+    document.getElementById("environment").textContent =
+      liff.isInClient() ? "LINEアプリ内" : "外部ブラウザ";
+
+    try {
+
+      const friendship = await liff.getFriendship();
+
+      document.getElementById("friendship").textContent =
+        friendship.friendFlag
+          ? "友だち登録済み"
+          : "未登録またはブロック中";
+
+    } catch (error) {
+
+      document.getElementById("friendship").textContent =
+        "確認失敗：" + error.message;
+
+    }
+
+    document.getElementById("status").textContent =
+      "LINE認証成功！";
+
+  } catch (error) {
+
+    document.getElementById("status").textContent =
+      "エラー：" + error.message;
+
+    document.getElementById("status").style.color =
+      "red";
+
+  }
+
+}
+
+main();
+
+</script>
+
+</body>
+</html>
