@@ -1,75 +1,32 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>KMG LINE・GAS連携テスト</title>
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>KMG事務局プレビューテスト</title>
 
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 
   <style>
     body {
       font-family: sans-serif;
-      background: #f4f6f8;
       padding: 20px;
-      color: #333;
-    }
-
-    .card {
-      max-width: 500px;
-      margin: auto;
-      background: white;
-      padding: 24px;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px #00000010;
-    }
-
-    h2 {
-      color: #06c755;
-    }
-
-    .label {
-      font-size: 13px;
-      color: #777;
-      margin-top: 20px;
-    }
-
-    .value {
-      padding: 12px;
-      background: #f4f6f8;
-      border-radius: 6px;
-      overflow-wrap: anywhere;
-    }
-
-    #status {
-      color: #06c755;
-      font-weight: bold;
+      background: #f5f5f5;
     }
 
     button {
       width: 100%;
-      margin-top: 24px;
-      padding: 16px;
-      background: #06c755;
-      color: white;
-      border: none;
-      border-radius: 8px;
+      padding: 15px;
       font-size: 16px;
-      font-weight: bold;
-      cursor: pointer;
+      margin-bottom: 15px;
     }
 
-    button:disabled {
-      background: #aaa;
-      cursor: default;
-    }
-
-    #result {
-      margin-top: 16px;
-      padding: 12px;
-      background: #f4f6f8;
-      border-radius: 6px;
+    pre {
+      background: white;
+      padding: 15px;
+      white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
   </style>
@@ -77,149 +34,144 @@
 
 <body>
 
-<div class="card">
-
-  <h2>KMG LINE・GAS連携テスト</h2>
+  <h2>KMG事務局プレビューテスト</h2>
 
   <p id="status">LINE認証中...</p>
 
-  <div class="label">LINEユーザーID</div>
-  <div class="value" id="userId">取得中...</div>
-
-  <div class="label">LINE表示名</div>
-  <div class="value" id="displayName">取得中...</div>
-
-  <div class="label">研究事務局の友だち登録状態</div>
-  <div class="value" id="friendship">確認中...</div>
-
-  <div class="label">アクセス環境</div>
-  <div class="value" id="environment">確認中...</div>
-
-  <button id="sendButton" onclick="sendToGAS()" disabled>
-    GAS連携テスト
+  <button id="previewButton"
+          onclick="testPreview()"
+          disabled>
+    プレビュー取得テスト
   </button>
 
-  <div id="result">未送信</div>
+  <pre id="result">待機中</pre>
 
-</div>
+  <script>
 
-<script>
+    const LIFF_ID = "2013016114-W2juoAku";
 
-const LIFF_ID = "2013016114-W2juoAku";
+    const API_URL =
+      "https://script.google.com/macros/s/AKfycbyxiB-ekRxPKQgj8PASqauQS-5qQpoXG_S5vvQUW3gdsQTXcBIxzs7GVb50TDMUD6syQA/exec";
 
-const GAS_URL =
-  "https://script.google.com/macros/s/AKfycbyxiB-ekRxPKQgj8PASqauQS-5qQpoXG_S5vvQUW3gdsQTXcBIxzs7GVb50TDMUD6syQA/exec";
+    // LIFFの初期化とLINEログイン
+    async function initialize() {
 
-async function main() {
+      const status = document.getElementById("status");
 
-  try {
+      try {
 
-    await liff.init({
-      liffId: LIFF_ID
-    });
+        await liff.init({
+          liffId: LIFF_ID
+        });
 
-    if (!liff.isLoggedIn()) {
-      liff.login();
-      return;
-    }
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
 
-    const profile = await liff.getProfile();
+        status.textContent = "LINEログイン成功";
 
-    document.getElementById("userId").textContent =
-      profile.userId;
+        document.getElementById(
+          "previewButton"
+        ).disabled = false;
 
-    document.getElementById("displayName").textContent =
-      profile.displayName;
+      } catch (error) {
 
-    document.getElementById("environment").textContent =
-      liff.isInClient()
-        ? "LINEアプリ内"
-        : "外部ブラウザ";
+        status.textContent = "LINE初期化失敗";
 
-    try {
-
-      const friendship = await liff.getFriendship();
-
-      document.getElementById("friendship").textContent =
-        friendship.friendFlag
-          ? "友だち登録済み"
-          : "未登録またはブロック中";
-
-    } catch (error) {
-
-      document.getElementById("friendship").textContent =
-        "確認失敗：" + error.message;
+      }
 
     }
 
-    document.getElementById("status").textContent =
-      "LINE認証成功！";
 
-    document.getElementById("sendButton").disabled =
-      false;
+    // 管理者専用プレビューの取得
+    async function testPreview() {
 
-  } catch (error) {
+      const result = document.getElementById("result");
+      const button = document.getElementById("previewButton");
 
-    document.getElementById("status").textContent =
-      "エラー：" + error.message;
+      button.disabled = true;
+      result.textContent = "管理者認証・通信中...";
 
-    document.getElementById("status").style.color =
-      "red";
+      try {
 
-  }
+        // LINEの本人確認用トークンを取得
+        const idToken = liff.getIDToken();
 
-}
+        if (!idToken) {
+          throw new Error("IDトークンを取得できません。");
+        }
 
-async function sendToGAS() {
+        // GASへ管理者認証とプレビュー取得を依頼
+        const response = await fetch(API_URL, {
 
-  const button = document.getElementById("sendButton");
-  const result = document.getElementById("result");
+          method: "POST",
 
-  button.disabled = true;
-  result.textContent = "GASへ送信中...";
+          headers: {
+            "Content-Type": "text/plain;charset=UTF-8"
+          },
 
-  try {
+          body: JSON.stringify({
+            action: "preview_config",
+            study: "2702",
+            src: "L",
+            idToken: idToken
+          })
 
-    const idToken = liff.getIDToken();
+        });
 
-    if (!idToken) {
-      throw new Error("IDトークンを取得できません");
+        const data = await response.json();
+
+        // 認証やデータ取得に失敗した場合
+        if (!data.available || data.mode !== "PREVIEW") {
+
+          result.textContent =
+            "プレビュー取得失敗\n\n" +
+            JSON.stringify(data, null, 2);
+
+          return;
+
+        }
+
+        // 成功時は取得結果の概要だけを表示
+        result.textContent = [
+
+          "管理者認証成功！",
+          "プレビュー取得成功！",
+          "",
+          "試験名：" + data.study.study_name,
+          "募集元：" + data.source.source_id,
+          "モード：" + data.mode,
+          "受付状態：" + data.recruit_status.code,
+          "登録許可：" + data.submission_allowed,
+          "",
+          "共通確認事項：" + data.checks.common.length + "件",
+          "試験別確認事項：" + data.checks.specific.length + "件",
+          "共通設問：" + data.questions.common.length + "件",
+          "試験別設問：" + data.questions.specific.length + "件",
+          "許可ドメイン：" + data.email_domains.length + "件",
+          "",
+          "設定警告：" + data.warnings.length + "件",
+          ...data.warnings
+
+        ].join("\n");
+
+      } catch (error) {
+
+        result.textContent =
+          "通信失敗：" + error.message;
+
+      } finally {
+
+        button.disabled = false;
+
+      }
+
     }
 
-    await fetch(GAS_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: {
-        "Content-Type": "text/plain;charset=UTF-8"
-      },
-      body: JSON.stringify({
-        idToken: idToken
-      })
-    });
+    initialize();
 
-    result.textContent =
-      "送信処理完了！スプレッドシートを確認してください。";
-
-    result.style.color = "#06c755";
-
-    button.textContent = "送信処理完了";
-
-  } catch (error) {
-
-    result.textContent =
-      "送信エラー：" + error.message;
-
-    result.style.color = "red";
-
-    button.disabled = false;
-
-  }
-
-}
-
-main();
-
-</script>
+  </script>
 
 </body>
 </html>
