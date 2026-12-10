@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+  <title>KMG API通信テスト</title>
+
+  <style>
+    body {
+      font-family: sans-serif;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      font-size: 16px;
+      margin-bottom: 15px;
+    }
+
+    pre {
+      background: white;
+      padding: 15px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h2>KMG API通信テスト</h2>
+
+  <button onclick="testGet()">
+    GET通信テスト
+  </button>
+
+  <button onclick="testPost()">
+    POST通信テスト
+  </button>
+
+  <pre id="result">通信待機中</pre>
+
+  <script>
+
+    // GASのウェブアプリURL
+    const API_URL =
+      "https://script.google.com/macros/s/AKfycbyxiB-ekRxPKQgj8PASqauQS-5qQpoXG_S5vvQUW3gdsQTXcBIxzs7GVb50TDMUD6syQA/exec";
+
+    // GET通信テスト
+    async function testGet() {
+
+      const result = document.getElementById("result");
+      result.textContent = "GET通信中...";
+
+      try {
+
+        const response = await fetch(
+          API_URL +
+          "?action=form_config&study=2702&src=L"
+        );
+
+        const data = await response.json();
+
+        result.textContent =
+          "GET通信成功\n\n" +
+          JSON.stringify(data, null, 2);
+
+      } catch (error) {
+
+        result.textContent =
+          "GET通信失敗\n\n" + error.message;
+
+      }
+    }
+
+    // POST通信テスト
+    async function testPost() {
+
+      const result = document.getElementById("result");
+      result.textContent = "POST通信中...";
+
+      try {
+
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=UTF-8"
+          },
+          body: JSON.stringify({
+            action: "preview_config",
+            study: "2702",
+            src: "L",
+            idToken: "INVALID_TEST_TOKEN"
+          })
+        });
+
+        const data = await response.json();
+
+        result.textContent =
+          "POST通信成功\n\n" +
+          JSON.stringify(data, null, 2);
+
+      } catch (error) {
+
+        result.textContent =
+          "POST通信失敗\n\n" + error.message;
+
+      }
+    }
+
+  </script>
+
+</body>
+</html>
