@@ -362,23 +362,90 @@
 
 
 <!-- STEP 4：応募意思確認（仮画面） -->
+<!-- STEP 4：応募意思の確認 -->
 <section id="step4" class="panel" hidden>
 
   <h2>応募意思の確認</h2>
 
   <p>
-    募集概要および確認事項の確認が
-    完了しました。
+    募集概要および確認事項をご確認いただき、
+    ありがとうございます。
   </p>
 
+  <h3>本試験への応募を希望されますか？</h3>
+
   <p>
-    応募意思の確認画面は次の工程で実装します。
+    応募を希望される場合は、引き続き
+    基本情報および試験別設問への
+    ご回答をお願いいたします。
   </p>
+
+  <button
+    id="applyButton"
+    onclick="startApplication()">
+    応募する
+  </button>
+
+  <button
+    class="back-button"
+    onclick="declineApplication()">
+    応募しない
+  </button>
 
   <button
     class="back-button"
     onclick="goToStep(3)">
     戻る
+  </button>
+
+  <p id="applicationMessage"></p>
+
+</section>
+
+
+<!-- STEP 5：基本情報入力（仮画面） -->
+<section id="step5" class="panel" hidden>
+
+  <h2>基本情報の入力</h2>
+
+  <p>
+    応募意思の確認が完了しました。
+  </p>
+
+  <p id="lineAuthStatus"></p>
+
+  <p>
+    基本情報の入力欄は次の工程で実装します。
+  </p>
+
+  <button
+    class="back-button"
+    onclick="goToStep(4)">
+    戻る
+  </button>
+
+</section>
+
+
+<!-- 応募しない場合の終了画面 -->
+<section id="declinePanel" class="panel" hidden>
+
+  <h2>ご確認ありがとうございました</h2>
+
+  <p>
+    今回の応募手続きは終了しました。
+  </p>
+
+  <p>
+    応募情報は登録されておりません。
+  </p>
+
+  <p>
+    またの機会にご応募いただけますと幸いです。
+  </p>
+
+  <button onclick="closeApplication()">
+    画面を閉じる
   </button>
 
 </section>
@@ -787,14 +854,18 @@ function goToStep(step) {
   }
 
 
-  // 今回実装した画面以外には移動しない
-  if (step < 1 || step > 4) {
-    return;
-  }
+  if (step < 1 || step > 5) {
+  return;
+}
+
+// 応募意思とLINE認証の確認
+if (step === 5 && !applicationStarted) {
+  return;
+}
 
 
   // 対象ステップのみ表示
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= 5; i++) {
 
     document.getElementById("step" + i).hidden =
       i !== step;
@@ -903,6 +974,129 @@ function goToStep(step) {
 
     }
 
+// 応募意思の保持
+let applicationStarted = false;
+
+
+// 「応募する」を選択した場合
+async function startApplication() {
+
+  const button =
+    document.getElementById("applyButton");
+
+  const message =
+    document.getElementById("applicationMessage");
+
+  button.disabled = true;
+  message.textContent = "";
+
+  try {
+
+    // LINEログイン状態の確認
+    if (!liff.isLoggedIn()) {
+
+      message.textContent =
+        "LINEアプリから応募URLを開き直してください。";
+
+      return;
+
+    }
+
+    // LINE認証トークンを取得できるか確認
+    const idToken = liff.getIDToken();
+
+    if (!idToken) {
+
+      throw new Error(
+        "LINE認証情報を取得できません。"
+      );
+
+    }
+
+    // 応募意思を保持
+    applicationStarted = true;
+
+    // 認証情報の取得状況を表示
+    document.getElementById("lineAuthStatus")
+      .textContent = "LINE認証情報取得済み";
+
+    // 基本情報入力画面へ進む
+    goToStep(5);
+
+  } catch (error) {
+
+    applicationStarted = false;
+
+    message.textContent =
+      "LINE認証情報を取得できませんでした。" +
+      "再度お試しください。";
+
+  } finally {
+
+    button.disabled = false;
+
+  }
+
+}
+
+
+// 「応募しない」を選択した場合
+function declineApplication() {
+
+  // 応募意思を解除
+  applicationStarted = false;
+
+  // 確認事項のチェック状態を破棄
+  checkStates.common = {};
+  checkStates.specific = {};
+
+  document.getElementById("pdfConfirmed")
+    .checked = false;
+
+  document.querySelectorAll(
+    "#commonCheckArea input, #studyCheckArea input"
+  ).forEach(input => {
+
+    input.checked = false;
+
+  });
+
+  // フォーム構成の保持を終了
+  formConfig = null;
+
+  // 応募フォームを非表示
+  document.getElementById("formArea")
+    .hidden = true;
+
+  // 終了画面を表示
+  document.getElementById("declinePanel")
+    .hidden = false;
+
+  window.scrollTo(0, 0);
+
+}
+
+
+// 終了画面を閉じる
+function closeApplication() {
+
+  if (liff.isInClient()) {
+
+    liff.closeWindow();
+
+  } else {
+
+    const panel =
+      document.getElementById("declinePanel");
+
+    panel.textContent =
+      "応募手続きは終了しました。" +
+      "ブラウザを閉じてください。";
+
+  }
+
+}
+    
     initialize();
 
   </script>
