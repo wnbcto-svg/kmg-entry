@@ -743,6 +743,7 @@ renderQuestions(
 );
 
 // メールコピーボタンの表示状態を更新
+updateQuestionVisibility();
 updateEmailCopyButton();
 
 goToStep(1);
@@ -1423,6 +1424,7 @@ if (type === "radio" || type === "checkbox") {
 
           }
 
+          updateQuestionVisibility();
         });
 
 
@@ -1550,6 +1552,7 @@ if (type === "radio" || type === "checkbox") {
       input.addEventListener("input", () => {
 
   answers[key] = input.value;
+  updateQuestionVisibility();
 
   // 連絡用メールが変更された場合
   if (key === "email_contact") {
@@ -1584,7 +1587,59 @@ if (type === "radio" || type === "checkbox") {
 
 }
 
-    // 連絡用メールが認証用として利用可能か確認
+    // 設問マスターに基づく条件分岐（共通・試験別）
+function updateQuestionVisibility() {
+  if (!formConfig) return;
+  const items = [...formConfig.questions.common,
+                 ...formConfig.questions.specific];
+  const byKey = new Map(items.map(item => [item.field_key, item]));
+  const visible = new Map();
+  const visiting = new Set();
+
+  function isVisible(key) {
+    if (visible.has(key)) return visible.get(key);
+    if (visiting.has(key) || !byKey.has(key)) return false;
+    visiting.add(key);
+    const item = byKey.get(key);
+    const parent = String(item.condition_field || "").trim();
+    let result = !parent;
+    if (parent && isVisible(parent)) {
+      const raw = answers[parent];
+      const values = Array.isArray(raw) ? raw.map(String) :
+        (raw == null || raw === "" ? [] : [String(raw)]);
+      const op = String(item.condition_operator || "").trim().toUpperCase();
+      const expected = String(item.condition_value || "").trim();
+      if (op === "EQ") result = values.includes(expected);
+      if (op === "IN") {
+        const allowed = expected.split("|").map(v => v.trim()).filter(Boolean);
+        result = values.some(v => allowed.includes(v));
+      }
+    }
+    visiting.delete(key);
+    visible.set(key, result);
+    return result;
+  }
+
+  // 先に全設問の表示条件を確定し、非表示の回答を破棄
+  items.forEach(item => isVisible(item.field_key));
+  document.querySelectorAll(".question-item[data-field-key]").forEach(box => {
+    const key = box.dataset.fieldKey;
+    box.hidden = !visible.get(key);
+    if (box.hidden) {
+      delete answers[key];
+      box.querySelectorAll("input, select, textarea").forEach(input => {
+        if (input.type === "radio" || input.type === "checkbox") {
+          input.checked = false;
+        } else {
+          input.value = "";
+        }
+      });
+    }
+  });
+  updateEmailCopyButton();
+}
+
+// 連絡用メールが認証用として利用可能か確認
 function canCopyContactEmail() {
 
   const email = String(
@@ -1640,6 +1695,7 @@ function copyContactEmail() {
 
   // 回答データにも反映
   answers.email_app = email;
+  updateQuestionVisibility();
 
 }
     
