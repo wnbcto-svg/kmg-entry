@@ -205,6 +205,72 @@
   border: 1px solid var(--main-color);
   margin-top: 12px;
 }
+
+    .question-item {
+  margin-bottom: 24px;
+}
+
+.question-title {
+  display: block;
+  font-size: 15px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.question-description {
+  font-size: 13px;
+  color: #66736d;
+  white-space: pre-wrap;
+  margin-bottom: 10px;
+}
+
+.question-input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 12px;
+  border: 1px solid #b8c4be;
+  border-radius: 8px;
+  background: white;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.question-input:focus {
+  outline: 2px solid var(--main-color);
+  outline-offset: 1px;
+}
+
+textarea.question-input {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.option-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: #fafcfb;
+  cursor: pointer;
+}
+
+.option-label input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--main-color);
+}
+
+.question-unit {
+  font-size: 13px;
+  color: #66736d;
+  margin-top: 4px;
+}
     
   </style>
 
@@ -403,20 +469,22 @@
 </section>
 
 
-<!-- STEP 5：基本情報入力（仮画面） -->
+<!-- STEP 5：基本情報の入力 -->
 <section id="step5" class="panel" hidden>
 
   <h2>基本情報の入力</h2>
 
   <p>
-    応募意思の確認が完了しました。
+    以下の項目にご回答ください。
   </p>
 
-  <p id="lineAuthStatus"></p>
+  <div id="commonQuestionArea"></div>
 
-  <p>
-    基本情報の入力欄は次の工程で実装します。
-  </p>
+  <button
+    id="commonQuestionNextButton"
+    disabled>
+    次へ進む
+  </button>
 
   <button
     class="back-button"
@@ -629,6 +697,12 @@ renderChecks(
   "specific"
 );
 
+      // 共通設問を自動生成
+renderQuestions(
+  config.questions.common,
+  "commonQuestionArea"
+);
+      
 // 最初の画面を表示
 goToStep(1);
 }
@@ -1008,9 +1082,7 @@ async function startApplication() {
     // 応募意思を保持
     applicationStarted = true;
 
-    // 認証情報の取得状況を表示
-    document.getElementById("lineAuthStatus")
-      .textContent = "LINE認証情報取得済み";
+    
 
     // 基本情報入力画面へ進む
     goToStep(5);
@@ -1035,6 +1107,15 @@ async function startApplication() {
 // 「応募しない」を選択した場合
 function declineApplication() {
 
+  // 入力済みの回答を破棄
+Object.keys(answers).forEach(key => {
+  delete answers[key];
+});
+
+// 入力欄自体も削除
+document.getElementById("commonQuestionArea")
+  .replaceChildren();
+  
   // 応募意思を解除
   applicationStarted = false;
 
@@ -1089,6 +1170,306 @@ function declineApplication() {
         "画面右上の閉じるボタンから終了してください。";
 
   }
+
+}
+// 回答内容の一時保持
+const answers = Object.create(null);
+
+
+// 選択肢の文字列を分解
+function parseOptions(options) {
+
+  return String(options || "")
+    .split("|")
+    .filter(option => option.trim() !== "")
+    .map(option => {
+
+      const index = option.indexOf(":");
+
+      if (index === -1) {
+
+        return {
+          value: option.trim(),
+          label: option.trim()
+        };
+
+      }
+
+      return {
+        value: option.slice(0, index).trim(),
+        label: option.slice(index + 1).trim()
+      };
+
+    });
+
+}
+
+
+// 設問をマスターから自動生成
+function renderQuestions(items, areaId) {
+
+  const area = document.getElementById(areaId);
+
+  area.replaceChildren();
+
+  items.forEach(item => {
+
+    const key = item.field_key;
+    const type = item.input_type;
+
+    const inputId = "question_" + key;
+
+
+    // 設問全体の枠
+    const box = document.createElement("div");
+
+    box.className = "question-item";
+    box.dataset.fieldKey = key;
+
+
+    // 設問タイトル
+    const title = document.createElement("label");
+
+    title.className = "question-title";
+    title.htmlFor = inputId;
+    title.textContent = item.title;
+
+
+    // 必須マーク
+    if (isRequired(item)) {
+
+      const required = document.createElement("span");
+
+      required.className = "required-label";
+      required.textContent = "必須";
+
+      title.appendChild(required);
+
+    }
+
+    box.appendChild(title);
+
+
+    // 補足説明
+    if (item.description) {
+
+      const description =
+        document.createElement("div");
+
+      description.className = "question-description";
+      description.textContent = item.description;
+
+      box.appendChild(description);
+
+    }
+
+
+    // ラジオボタン・チェックボックス
+    if (type === "radio" || type === "checkbox") {
+
+      const options = parseOptions(item.options);
+
+      const group = document.createElement("div");
+
+      group.id = inputId;
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", item.title);
+
+      options.forEach((option, index) => {
+
+        const label = document.createElement("label");
+
+        label.className = "option-label";
+
+        const input = document.createElement("input");
+
+        input.type = type;
+        input.name = key;
+        input.id = inputId + "_" + index;
+        input.value = option.value;
+
+
+        // 保存済み回答を反映
+        if (type === "checkbox") {
+
+          input.checked =
+            Array.isArray(answers[key]) &&
+            answers[key].includes(option.value);
+
+        } else {
+
+          input.checked =
+            answers[key] === option.value;
+
+        }
+
+
+        // 回答が変更された場合
+        input.addEventListener("change", () => {
+
+          if (type === "checkbox") {
+
+            answers[key] = Array.from(
+              group.querySelectorAll("input:checked")
+            ).map(element => element.value);
+
+          } else {
+
+            answers[key] = input.value;
+
+          }
+
+        });
+
+
+        const labelText =
+          document.createElement("span");
+
+        labelText.textContent = option.label;
+
+        label.appendChild(input);
+        label.appendChild(labelText);
+
+        group.appendChild(label);
+
+      });
+
+      box.appendChild(group);
+
+    } else {
+
+      let input;
+
+
+      // 複数行入力
+      if (type === "textarea") {
+
+        input = document.createElement("textarea");
+
+
+      // プルダウン
+      } else if (type === "select") {
+
+        input = document.createElement("select");
+
+        const emptyOption =
+          document.createElement("option");
+
+        emptyOption.value = "";
+        emptyOption.textContent = "選択してください";
+
+        input.appendChild(emptyOption);
+
+        parseOptions(item.options).forEach(option => {
+
+          const element =
+            document.createElement("option");
+
+          element.value = option.value;
+          element.textContent = option.label;
+
+          input.appendChild(element);
+
+        });
+
+
+      // その他の入力欄
+      } else {
+
+        input = document.createElement("input");
+
+        const allowedTypes = [
+          "text",
+          "date",
+          "number",
+          "tel",
+          "email"
+        ];
+
+        input.type = allowedTypes.includes(type)
+          ? type
+          : "text";
+
+      }
+
+
+      input.id = inputId;
+      input.name = key;
+      input.className = "question-input";
+
+
+      // プレースホルダー
+      if (item.placeholder) {
+
+        input.placeholder = item.placeholder;
+
+      }
+
+
+      // 数値入力の設定
+      if (type === "number") {
+
+        if (String(item.min_value ?? "") !== "") {
+
+          input.min = item.min_value;
+
+        }
+
+        if (String(item.max_value ?? "") !== "") {
+
+          input.max = item.max_value;
+
+        }
+
+        input.step =
+          item.validation === "INTEGER"
+            ? "1"
+            : "any";
+
+      }
+
+
+      // メールアドレスの自動大文字化を防止
+      if (type === "email") {
+
+        input.autocapitalize = "none";
+        input.spellcheck = false;
+
+      }
+
+
+      // 保存済み回答を反映
+      input.value = answers[key] ?? "";
+
+
+      // 回答内容を一時保持
+      input.addEventListener("input", () => {
+
+        answers[key] = input.value;
+
+      });
+
+      box.appendChild(input);
+
+    }
+
+
+    // 単位の表示
+    if (item.unit) {
+
+      const unit = document.createElement("div");
+
+      unit.className = "question-unit";
+      unit.textContent = "単位：" + item.unit;
+
+      box.appendChild(unit);
+
+    }
+
+
+    area.appendChild(box);
+
+  });
 
 }
     
