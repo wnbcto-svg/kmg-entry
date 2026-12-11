@@ -155,6 +155,56 @@
   font-size: 14px;
 }
 
+    .check-item {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+  background: #fafcfb;
+}
+
+.check-item h3 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+
+.check-body {
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: #edf3f0;
+  border-radius: 6px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.check-label input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  accent-color: var(--main-color);
+}
+
+.required-label {
+  color: #b45309;
+  font-size: 12px;
+  margin-left: 8px;
+}
+
+.back-button {
+  background: white;
+  color: var(--main-color);
+  border: 1px solid var(--main-color);
+  margin-top: 12px;
+}
     
   </style>
 
@@ -185,9 +235,9 @@
         事務局プレビュー・登録不可
       </div>
 
-      <div class="progress-label">
-        STEP 1 / 7
-      </div>
+      <div id="progressLabel" class="progress-label">
+  STEP 1 / 7
+</div>
 
       <div class="progress">
         <span class="active"></span>
@@ -199,9 +249,9 @@
         <span></span>
       </div>
 
-      <section class="panel">
+      <section id="step1" class="panel">
 
-        <h2>試験概要の確認</h2>
+  <h2>試験概要の確認</h2>
 
         <h3 id="studyName"></h3>
 
@@ -236,11 +286,102 @@
 
 </div>
 
-        <button id="nextButton" disabled>
-          次へ進む
-        </button>
+        <label class="check-label">
+  <input
+    type="checkbox"
+    id="pdfConfirmed"
+    onchange="updateNextButtons()">
+  募集概要を確認しました
+</label>
+
+<br>
+
+<button
+  id="nextButton"
+  onclick="goToStep(2)"
+  disabled>
+  次へ進む
+</button>
 
       </section>
+
+      <!-- STEP 2：共通確認事項 -->
+<section id="step2" class="panel" hidden>
+
+  <h2>共通確認事項</h2>
+
+  <p>
+    以下の事項をご確認いただき、
+    各項目にチェックを入れてください。
+  </p>
+
+  <div id="commonCheckArea"></div>
+
+  <button
+    id="commonNextButton"
+    onclick="goToStep(3)"
+    disabled>
+    次へ進む
+  </button>
+
+  <button
+    class="back-button"
+    onclick="goToStep(1)">
+    戻る
+  </button>
+
+</section>
+
+
+<!-- STEP 3：試験別確認事項 -->
+<section id="step3" class="panel" hidden>
+
+  <h2>試験別確認事項</h2>
+
+  <p>
+    本試験への応募にあたり、
+    以下の事項をご確認ください。
+  </p>
+
+  <div id="studyCheckArea"></div>
+
+  <button
+    id="studyNextButton"
+    onclick="goToStep(4)"
+    disabled>
+    次へ進む
+  </button>
+
+  <button
+    class="back-button"
+    onclick="goToStep(2)">
+    戻る
+  </button>
+
+</section>
+
+
+<!-- STEP 4：応募意思確認（仮画面） -->
+<section id="step4" class="panel" hidden>
+
+  <h2>応募意思の確認</h2>
+
+  <p>
+    募集概要および確認事項の確認が
+    完了しました。
+  </p>
+
+  <p>
+    応募意思の確認画面は次の工程で実装します。
+  </p>
+
+  <button
+    class="back-button"
+    onclick="goToStep(3)">
+    戻る
+  </button>
+
+</section>
 
     </div>
 
@@ -415,9 +556,279 @@
   // フォームを表示
   document.getElementById("formArea")
     .hidden = false;
+// 共通確認事項を生成
+renderChecks(
+  config.checks.common,
+  "commonCheckArea",
+  "common"
+);
+
+// 試験別確認事項を生成
+renderChecks(
+  config.checks.specific,
+  "studyCheckArea",
+  "specific"
+);
+
+// 最初の画面を表示
+goToStep(1);
+}
+
+    // 現在表示しているステップ
+let currentStep = 1;
+
+
+// 確認事項のチェック状態を保持
+const checkStates = {
+  common: {},
+  specific: {}
+};
+
+
+// 必須項目かどうかを判定
+function isRequired(item) {
+
+  return String(item.required)
+    .trim()
+    .toUpperCase() === "TRUE";
 
 }
 
+
+// 確認事項をマスターから自動生成
+function renderChecks(items, areaId, type) {
+
+  const area = document.getElementById(areaId);
+
+  area.replaceChildren();
+
+  items.forEach(item => {
+
+    // 確認事項全体の枠
+    const box = document.createElement("div");
+
+    box.className = "check-item";
+
+
+    // タイトル
+    const title = document.createElement("h3");
+
+    title.textContent = item.title;
+
+
+    // 必須マーク
+    if (isRequired(item)) {
+
+      const required = document.createElement("span");
+
+      required.className = "required-label";
+      required.textContent = "必須";
+
+      title.appendChild(required);
+
+    }
+
+
+    // 確認事項の本文
+    const body = document.createElement("div");
+
+    body.className = "check-body";
+    body.textContent = item.body;
+
+
+    // チェックボックスの枠
+    const label = document.createElement("label");
+
+    label.className = "check-label";
+
+
+    // チェックボックス
+    const checkbox = document.createElement("input");
+
+    checkbox.type = "checkbox";
+
+    checkbox.checked =
+      checkStates[type][item.check_id] === true;
+
+
+    // チェック状態が変更された場合
+    checkbox.addEventListener("change", () => {
+
+      checkStates[type][item.check_id] =
+        checkbox.checked;
+
+      updateNextButtons();
+
+    });
+
+
+    // チェックボックスの説明文
+    const labelText = document.createElement("span");
+
+    labelText.textContent =
+      item.check_label || "確認しました";
+
+
+    // 各要素を組み立てる
+    label.appendChild(checkbox);
+    label.appendChild(labelText);
+
+    box.appendChild(title);
+    box.appendChild(body);
+    box.appendChild(label);
+
+    area.appendChild(box);
+
+  });
+
+}
+
+
+// 必須確認事項がすべてチェック済みか判定
+function allRequiredChecked(items, type) {
+
+  return items.every(item => {
+
+    if (!isRequired(item)) {
+      return true;
+    }
+
+    return checkStates[type][item.check_id] === true;
+
+  });
+
+}
+
+
+// 次へ進むボタンの有効・無効を制御
+function updateNextButtons() {
+
+  if (!formConfig) {
+    return;
+  }
+
+  const pdfId = String(
+    formConfig.study.pdf_id || ""
+  ).trim();
+
+  const pdfAvailable =
+    /^[A-Za-z0-9_-]+$/.test(pdfId);
+
+  const pdfConfirmed =
+    document.getElementById("pdfConfirmed").checked;
+
+
+  // STEP 1：PDF確認
+  document.getElementById("nextButton").disabled =
+    !pdfAvailable || !pdfConfirmed;
+
+
+  // STEP 2：共通確認事項
+  document.getElementById("commonNextButton").disabled =
+    !allRequiredChecked(
+      formConfig.checks.common,
+      "common"
+    );
+
+
+  // STEP 3：試験別確認事項
+  document.getElementById("studyNextButton").disabled =
+    !allRequiredChecked(
+      formConfig.checks.specific,
+      "specific"
+    );
+
+}
+
+
+// ステップ間の画面遷移
+function goToStep(step) {
+
+  if (!formConfig) {
+    return;
+  }
+
+
+  // 次の画面へ進む場合の確認
+  if (step > currentStep) {
+
+    if (
+      currentStep === 1 &&
+      document.getElementById("nextButton").disabled
+    ) {
+      return;
+    }
+
+    if (
+      currentStep === 2 &&
+      document.getElementById("commonNextButton").disabled
+    ) {
+      return;
+    }
+
+    if (
+      currentStep === 3 &&
+      document.getElementById("studyNextButton").disabled
+    ) {
+      return;
+    }
+
+  }
+
+
+  // 試験別確認事項が0件の場合はスキップ
+  if (
+    step === 3 &&
+    formConfig.checks.specific.length === 0
+  ) {
+
+    step = currentStep < 3 ? 4 : 2;
+
+  }
+
+
+  // 今回実装した画面以外には移動しない
+  if (step < 1 || step > 4) {
+    return;
+  }
+
+
+  // 対象ステップのみ表示
+  for (let i = 1; i <= 4; i++) {
+
+    document.getElementById("step" + i).hidden =
+      i !== step;
+
+  }
+
+  currentStep = step;
+
+
+  // STEP番号の更新
+  document.getElementById("progressLabel")
+    .textContent = "STEP " + step + " / 7";
+
+
+  // プログレスバーの更新
+  document.querySelectorAll(".progress span")
+    .forEach((bar, index) => {
+
+      bar.classList.toggle(
+        "active",
+        index < step
+      );
+
+    });
+
+
+  // ボタン状態の更新
+  updateNextButtons();
+
+
+  // 画面上部に移動
+  window.scrollTo(0, 0);
+
+}
 
     // 初期化処理
     async function initialize() {
