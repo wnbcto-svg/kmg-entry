@@ -1038,53 +1038,55 @@ function declineApplication() {
   // 応募意思を解除
   applicationStarted = false;
 
-  // 確認事項のチェック状態を破棄
+  // チェック状態を破棄
   checkStates.common = {};
   checkStates.specific = {};
 
-  document.getElementById("pdfConfirmed")
-    .checked = false;
-
-  document.querySelectorAll(
-    "#commonCheckArea input, #studyCheckArea input"
-  ).forEach(input => {
-
-    input.checked = false;
-
-  });
-
-  // フォーム構成の保持を終了
+  // フォーム構成を破棄
   formConfig = null;
+
+  // 終了画面を取得
+  const panel =
+    document.getElementById("declinePanel");
+
+  // 終了画面をformAreaの外側に移動
+  document.querySelector("main")
+    .appendChild(panel);
 
   // 応募フォームを非表示
   document.getElementById("formArea")
     .hidden = true;
 
   // 終了画面を表示
-  document.getElementById("declinePanel")
-    .hidden = false;
+  panel.hidden = false;
 
   window.scrollTo(0, 0);
 
-  // 1秒後に画面を閉じる
-setTimeout(closeApplication, 1000);
+  // 1秒後にクローズ処理
+  setTimeout(closeApplication, 1000);
+
 }
+    function closeApplication() {
 
+  try {
 
-// 終了画面を閉じる
-function closeApplication() {
+    if (liff.isInClient()) {
 
-  if (liff.isInClient()) {
+      liff.closeWindow();
 
-    // LINE内ブラウザを閉じる
-    liff.closeWindow();
+    } else {
 
-  } else {
+      document.getElementById("closeMessage")
+        .textContent =
+          "ブラウザを閉じてください。";
 
-    // 通常ブラウザの場合
+    }
+
+  } catch (error) {
+
     document.getElementById("closeMessage")
       .textContent =
-        "ブラウザを閉じてください。";
+        "画面右上の閉じるボタンから終了してください。";
 
   }
 
