@@ -296,7 +296,20 @@ textarea.question-input {
   font-size: 12px;
 }
     
-  </style>
+  
+.email-copy-button {
+  width: 100%;
+  padding: 10px;
+  margin: 0 0 10px;
+  background: white;
+  color: var(--main-color);
+  border: 1px solid var(--main-color);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+</style>
 
 </head>
 
@@ -684,6 +697,8 @@ textarea.question-input {
     pdfArea.hidden = false;
     pdfPlaceholder.hidden = true;
 
+    
+
   } else {
 
     // PDF未登録・ID不正の場合
@@ -726,8 +741,10 @@ renderQuestions(
   config.questions.common,
   "commonQuestionArea"
 );
-      
-// 最初の画面を表示
+
+// メールコピーボタンの表示状態を更新
+updateEmailCopyButton();
+
 goToStep(1);
 }
 
@@ -1327,14 +1344,32 @@ if (key === "email_app") {
   note.textContent =
     "上記以外のドメインはご利用いただけません。";
 
-  guide.appendChild(note);
+    guide.appendChild(note);
 
   box.appendChild(guide);
 
+
+  // 連絡用メールアドレスのコピーボタン
+  const copyButton = document.createElement("button");
+
+  copyButton.type = "button";
+  copyButton.id = "emailCopyButton";
+  copyButton.className = "email-copy-button";
+
+  copyButton.textContent =
+    "連絡用メールアドレスを使用";
+
+  // 初期状態は非表示
+  copyButton.hidden = true;
+
+  copyButton.addEventListener("click", copyContactEmail);
+
+  box.appendChild(copyButton);
+
 }
 
-    // ラジオボタン・チェックボックス
-    if (type === "radio" || type === "checkbox") {
+// ラジオボタン・チェックボックス
+if (type === "radio" || type === "checkbox") {
 
       const options = parseOptions(item.options);
 
@@ -1514,9 +1549,16 @@ if (key === "email_app") {
       // 回答内容を一時保持
       input.addEventListener("input", () => {
 
-        answers[key] = input.value;
+  answers[key] = input.value;
 
-      });
+  // 連絡用メールが変更された場合
+  if (key === "email_contact") {
+
+    updateEmailCopyButton();
+
+  }
+
+});
 
       box.appendChild(input);
 
@@ -1539,6 +1581,65 @@ if (key === "email_app") {
     area.appendChild(box);
 
   });
+
+}
+
+    // 連絡用メールが認証用として利用可能か確認
+function canCopyContactEmail() {
+
+  const email = String(
+    answers.email_contact || ""
+  ).trim();
+
+  // メールアドレスの基本形式を確認
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+
+    return false;
+
+  }
+
+  // ドメインを取得
+  const domain = email.split("@").pop().toLowerCase();
+
+  const domains = formConfig?.email_domains || [];
+
+  return domains.includes(domain);
+
+}
+
+
+// コピーボタンの表示・非表示を更新
+function updateEmailCopyButton() {
+
+  const button =
+    document.getElementById("emailCopyButton");
+
+  if (!button) return;
+
+  button.hidden = !canCopyContactEmail();
+
+}
+
+
+// 連絡用メールアドレスをコピー
+function copyContactEmail() {
+
+  if (!canCopyContactEmail()) return;
+
+  const email = String(
+    answers.email_contact || ""
+  ).trim();
+
+  const input =
+    document.getElementById("question_email_app");
+
+  if (!input) return;
+
+  // 入力欄に反映
+  input.value = email;
+
+  // 回答データにも反映
+  answers.email_app = email;
 
 }
     
