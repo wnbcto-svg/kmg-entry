@@ -271,6 +271,30 @@ textarea.question-input {
   color: #66736d;
   margin-top: 4px;
 }
+
+.email-domain-guide {
+  padding: 12px 14px;
+  margin: 10px 0 12px;
+  background: #f3f7f5;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.email-domain-guide ul {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.email-domain-guide li {
+  overflow-wrap: anywhere;
+}
+
+.email-domain-note {
+  color: #66736d;
+  font-size: 12px;
+}
     
   </style>
 
@@ -1263,6 +1287,51 @@ function renderQuestions(items, areaId) {
 
     }
 
+    // アプリ認証用メールの許可ドメインを表示
+if (key === "email_app") {
+
+  const domains = formConfig.email_domains || [];
+
+  const guide = document.createElement("div");
+
+  guide.className = "email-domain-guide";
+
+
+  const heading = document.createElement("strong");
+
+  heading.textContent =
+    "ご利用可能なメールアドレス";
+
+  guide.appendChild(heading);
+
+
+  const list = document.createElement("ul");
+
+  domains.forEach(domain => {
+
+    const li = document.createElement("li");
+
+    li.textContent = "@" + domain;
+
+    list.appendChild(li);
+
+  });
+
+  guide.appendChild(list);
+
+
+  const note = document.createElement("div");
+
+  note.className = "email-domain-note";
+
+  note.textContent =
+    "上記以外のドメインはご利用いただけません。";
+
+  guide.appendChild(note);
+
+  box.appendChild(guide);
+
+}
 
     // ラジオボタン・チェックボックス
     if (type === "radio" || type === "checkbox") {
