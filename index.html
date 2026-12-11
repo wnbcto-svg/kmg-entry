@@ -428,25 +428,17 @@
 
 
 <!-- 応募しない場合の終了画面 -->
+<!-- 応募しない場合の終了画面 -->
 <section id="declinePanel" class="panel" hidden>
 
-  <h2>ご確認ありがとうございました</h2>
+  <h2 style="text-align: center;">
+    応募を取り消しました。
+  </h2>
 
-  <p>
-    今回の応募手続きは終了しました。
+  <p id="closeMessage"
+     style="text-align: center;">
+    画面を閉じます...
   </p>
-
-  <p>
-    応募情報は登録されておりません。
-  </p>
-
-  <p>
-    またの機会にご応募いただけますと幸いです。
-  </p>
-
-  <button onclick="closeApplication()">
-    画面を閉じる
-  </button>
 
 </section>
 
@@ -1074,6 +1066,8 @@ function declineApplication() {
 
   window.scrollTo(0, 0);
 
+  // 1秒後に画面を閉じる
+setTimeout(closeApplication, 1000);
 }
 
 
@@ -1082,16 +1076,15 @@ function closeApplication() {
 
   if (liff.isInClient()) {
 
+    // LINE内ブラウザを閉じる
     liff.closeWindow();
 
   } else {
 
-    const panel =
-      document.getElementById("declinePanel");
-
-    panel.textContent =
-      "応募手続きは終了しました。" +
-      "ブラウザを閉じてください。";
+    // 通常ブラウザの場合
+    document.getElementById("closeMessage")
+      .textContent =
+        "ブラウザを閉じてください。";
 
   }
 
