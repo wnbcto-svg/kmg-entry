@@ -1519,6 +1519,11 @@ if (type === "radio" || type === "checkbox") {
       }
 
 
+      if (item.validation === "PHONE_JP") {
+        input.inputMode = "tel";
+        input.placeholder = "09012345678";
+      }
+
       // 数値入力の設定
       if (type === "number") {
 
@@ -1748,6 +1753,10 @@ function birthDateMessage(item, v, today) {
   return "";
 }
 
+function isMobilePhone(v) {
+  return /^0[789]0\d{8}$/.test(v);
+}
+
 function validationMessage(item, raw, badInput = false) {
   const v = normalizeAnswer(item, raw);
   const rule = String(item.validation || "");
@@ -1758,7 +1767,7 @@ function validationMessage(item, raw, badInput = false) {
   if (rule === "BIRTH_DATE") {
     return birthDateMessage(item, v, japanToday());
   }
-  if (rule === "PHONE_JP" && !/^0[1-9]\d{8,9}$/.test(v)) return "電話番号を10桁または11桁で入力してください。";
+  if (rule === "PHONE_JP" && !isMobilePhone(v)) return "070・080・090から始まる11桁の携帯電話番号を入力してください。";
   if (["EMAIL", "EMAIL_APP"].includes(rule) && !emailFormat(v)) return "メールアドレスの形式を確認してください。";
   if (rule === "EMAIL_APP" && !(formConfig?.email_domains || []).includes(v.split("@").pop().toLowerCase())) return "ご利用可能なドメインのメールアドレスを入力してください。";
   if (rule === "INTEGER" && !/^-?\d+$/.test(v)) return "整数で入力してください。";
@@ -1846,4 +1855,3 @@ function copyContactEmail() {
 
 </body>
 </html>
-
