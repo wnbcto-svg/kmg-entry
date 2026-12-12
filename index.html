@@ -349,8 +349,8 @@ textarea.question-input {
           <option value="3">STEP 3：試験別確認事項</option>
           <option value="4">STEP 4：応募意思確認</option>
           <option value="5">STEP 5：基本情報入力</option>
-          <option value="6">STEP 6：試験別設問（準備中）</option>
-          <option value="7" disabled>STEP 7：最終確認（未実装）</option>
+          <option value="6">STEP 6：試験別設問</option>
+          <option value="7">STEP 7：最終確認（準備中）</option>
         </select>
         <small>画面選択時のみ前段階の確認を省略します。</small>
       </div>
@@ -552,10 +552,18 @@ textarea.question-input {
 
 <section id="step6" class="panel" hidden>
   <h2>試験別設問</h2>
-  <p>試験別設問の画面は次工程で実装します。</p>
+  <p>以下の試験別項目にご回答ください。</p>
+  <p id="specificEmpty" hidden>この試験には追加設問がありません。</p>
+  <div id="specificQuestionArea"></div>
+  <button id="specificQuestionNextButton" onclick="goToStep(7)" disabled>次へ進む</button>
   <button class="back-button" onclick="goToStep(5)">戻る</button>
 </section>
 
+<section id="step7" class="panel" hidden>
+  <h2>最終確認</h2>
+  <p>最終確認画面は次工程で実装します。応募データはまだ送信されません。</p>
+  <button class="back-button" onclick="goToStep(6)">戻る</button>
+</section>
 <!-- 応募しない場合の終了画面 -->
 <section id="declinePanel" class="panel" hidden>
 
@@ -765,6 +773,8 @@ renderQuestions(
   "commonQuestionArea"
 );
 
+renderQuestions(config.questions.specific, "specificQuestionArea");
+document.getElementById("specificEmpty").hidden = config.questions.specific.length !== 0;
 // メールコピーボタンの表示状態を更新
 updateQuestionVisibility();
 updateEmailCopyButton();
@@ -943,7 +953,7 @@ function updateNextButtons() {
 function jumpPreviewStep(value) {
   if (formConfig?.mode !== "PREVIEW" || formConfig.submission_allowed !== false) return;
   const step = Number(value);
-  if (!Number.isInteger(step) || step < 1 || step > 6) return;
+  if (!Number.isInteger(step) || step < 1 || step > 7) return;
   goToStep(step, true);
 }
 
@@ -983,7 +993,9 @@ function goToStep(step, previewJump = false) {
   }
 
 
-  if (!bypass && step === 6 && (currentStep !== 5 || !questionsReady(formConfig.questions.common, "commonQuestionArea"))) return;
+  if (!bypass && step === 6 && currentStep === 5 && !questionsReady(formConfig.questions.common, "commonQuestionArea")) return;
+  if (!bypass && step === 7 && (currentStep !== 6 || (formConfig.mode !== "PREVIEW" && !questionsReady(formConfig.questions.common, "commonQuestionArea")) || !questionsReady(formConfig.questions.specific, "specificQuestionArea"))) return;
+  if (!bypass && step === 6 && formConfig.questions.specific.length === 0) step = currentStep === 7 ? 5 : 7;
 
   // 試験別確認事項が0件の場合はスキップ
   if (
@@ -996,7 +1008,7 @@ function goToStep(step, previewJump = false) {
   }
 
 
-  if (step < 1 || step > 6) {
+  if (step < 1 || step > 7) {
   return;
 }
 
@@ -1007,7 +1019,7 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
 
 
   // 対象ステップのみ表示
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 7; i++) {
 
     document.getElementById("step" + i).hidden =
       i !== step;
@@ -1195,6 +1207,7 @@ Object.keys(answers).forEach(key => {
 // 入力欄自体も削除
 document.getElementById("commonQuestionArea")
   .replaceChildren();
+document.getElementById("specificQuestionArea").replaceChildren();
   
   // 応募意思を解除
   applicationStarted = false;
@@ -1884,7 +1897,11 @@ function questionsReady(items, areaId) {
 }
 function updateQuestionNextButton() {
   const button = document.getElementById("commonQuestionNextButton");
-  if (button) button.disabled = !formConfig || (!applicationStarted && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false)) || !questionsReady(formConfig.questions.common, "commonQuestionArea");
+  const blocked = !formConfig || (!applicationStarted && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false));
+  const commonReady = !blocked && questionsReady(formConfig.questions.common, "commonQuestionArea");
+  if (button) button.disabled = !commonReady;
+  const specific = document.getElementById("specificQuestionNextButton");
+  if (specific) specific.disabled = blocked || (!commonReady && formConfig.mode !== "PREVIEW") || !questionsReady(formConfig.questions.specific, "specificQuestionArea");
 }
 
 // 連絡用メールが認証用として利用可能か確認
