@@ -521,6 +521,7 @@ textarea.question-input {
 
   <button
     id="commonQuestionNextButton"
+    onclick="goToStep(6)"
     disabled>
     次へ進む
   </button>
@@ -534,7 +535,12 @@ textarea.question-input {
 </section>
 
 
-<!-- 応募しない場合の終了画面 -->
+<section id="step6" class="panel" hidden>
+  <h2>試験別設問</h2>
+  <p>基本情報の入力が完了しました。試験別設問の画面は次工程で実装します。</p>
+  <button class="back-button" onclick="goToStep(5)">戻る</button>
+</section>
+
 <!-- 応募しない場合の終了画面 -->
 <section id="declinePanel" class="panel" hidden>
 
@@ -953,6 +959,8 @@ function goToStep(step) {
   }
 
 
+  if (step === 6 && (currentStep !== 5 || !questionsReady(formConfig.questions.common, "commonQuestionArea"))) return;
+
   // 試験別確認事項が0件の場合はスキップ
   if (
     step === 3 &&
@@ -964,18 +972,18 @@ function goToStep(step) {
   }
 
 
-  if (step < 1 || step > 5) {
+  if (step < 1 || step > 6) {
   return;
 }
 
 // 応募意思とLINE認証の確認
-if (step === 5 && !applicationStarted) {
+if (step >= 5 && !applicationStarted) {
   return;
 }
 
 
   // 対象ステップのみ表示
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 6; i++) {
 
     document.getElementById("step" + i).hidden =
       i !== step;
@@ -1004,6 +1012,7 @@ if (step === 5 && !applicationStarted) {
 
   // ボタン状態の更新
   updateNextButtons();
+  updateQuestionNextButton();
 
 
   // 画面上部に移動
@@ -1591,6 +1600,10 @@ if (type === "radio" || type === "checkbox") {
 
 });
 
+      input.addEventListener("change", () => {
+        answers[key] = input.value;
+        updateQuestionVisibility();
+      });
       input.addEventListener("blur", () => {
         if (box.hidden) return;
         input.value = normalizeAnswer(item, input.value);
@@ -1685,6 +1698,7 @@ function updateQuestionVisibility() {
     }
   });
   updateEmailCopyButton();
+  updateQuestionNextButton();
 }
 
 // 入力形式の正規化と検証（必須判定は次工程）
@@ -1786,6 +1800,37 @@ function validateInput(item, input) {
   if (error) error.textContent = message;
   input.setAttribute("aria-invalid", String(Boolean(message)));
   return !message;
+}
+
+// 表示中の設問のみ、必須・形式・選択肢を確認する
+function questionReady(item, raw, badInput = false) {
+  if (badInput) return false;
+  const type = item.input_type;
+  if (type === "checkbox") {
+    const values = Array.isArray(raw) ? raw : [];
+    const allowed = parseOptions(item.options).map(o => o.value);
+    return (!isRequired(item) || values.length > 0) && values.every(v => allowed.includes(v));
+  }
+  const value = normalizeAnswer(item, raw);
+  if (!value.trim()) return !isRequired(item);
+  if (["radio", "select"].includes(type) && !parseOptions(item.options).some(o => o.value === value)) return false;
+  return !validationMessage(item, value);
+}
+function questionsReady(items, areaId) {
+  const area = document.getElementById(areaId);
+  if (!area) return false;
+  const boxes = new Map(Array.from(area.querySelectorAll(".question-item[data-field-key]")).map(box => [box.dataset.fieldKey, box]));
+  return items.every(item => {
+    const box = boxes.get(item.field_key);
+    if (!box) return false;
+    if (box.hidden) return true;
+    const input = box.querySelector("input, select, textarea");
+    return questionReady(item, answers[item.field_key], Boolean(input?.validity?.badInput));
+  });
+}
+function updateQuestionNextButton() {
+  const button = document.getElementById("commonQuestionNextButton");
+  if (button) button.disabled = !formConfig || !applicationStarted || !questionsReady(formConfig.questions.common, "commonQuestionArea");
 }
 
 // 連絡用メールが認証用として利用可能か確認
