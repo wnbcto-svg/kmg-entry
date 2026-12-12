@@ -237,6 +237,10 @@
   font-size: 16px;
 }
 
+.clear-input-wrap { position: relative; }
+.clear-input-wrap .question-input { padding-right: 48px; }
+.clear-input-button { position: absolute; right: 4px; top: 3px; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; color: #66736d; font-size: 24px; cursor: pointer; border-radius: 50%; }
+.clear-input-button:focus-visible { outline: 2px solid var(--main-color); }
 .question-input:focus {
   outline: 2px solid var(--main-color);
   outline-offset: 1px;
@@ -1616,7 +1620,29 @@ if (type === "radio" || type === "checkbox") {
           validateInput(item, input);
         }
       });
-      box.appendChild(input);
+      if (["text", "textarea", "tel", "email", "number"].includes(type)) {
+        const wrap = document.createElement("div");
+        wrap.className = "clear-input-wrap";
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "clear-input-button";
+        clear.textContent = "×";
+        clear.setAttribute("aria-label", item.title + "を消去");
+        clear.hidden = !input.value;
+        clear.addEventListener("click", () => {
+          input.value = "";
+          delete answers[key];
+          input.removeAttribute("aria-invalid");
+          const error = document.getElementById(input.id + "_error");
+          if (error) error.textContent = "";
+          updateQuestionVisibility();
+          if (!box.hidden) input.focus();
+        });
+        wrap.append(input, clear);
+        box.appendChild(wrap);
+      } else {
+        box.appendChild(input);
+      }
       const error = document.createElement("div");
       error.id = inputId + "_error";
       error.className = "question-error";
@@ -1696,6 +1722,11 @@ function updateQuestionVisibility() {
         }
       });
     }
+  });
+  document.querySelectorAll(".clear-input-wrap").forEach(wrap => {
+    const input = wrap.querySelector(".question-input");
+    const button = wrap.querySelector(".clear-input-button");
+    button.hidden = !input.value;
   });
   updateEmailCopyButton();
   updateQuestionNextButton();
