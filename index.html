@@ -342,6 +342,17 @@ textarea.question-input {
       <div id="previewBanner"
            class="preview-banner" hidden>
         事務局プレビュー・登録不可
+        <label for="previewStepSelect" style="display:block;margin-top:10px">表示する画面を選択</label>
+        <select id="previewStepSelect" class="question-input" onchange="jumpPreviewStep(this.value)">
+          <option value="1">STEP 1：募集概要</option>
+          <option value="2">STEP 2：共通確認事項</option>
+          <option value="3">STEP 3：試験別確認事項</option>
+          <option value="4">STEP 4：応募意思確認</option>
+          <option value="5">STEP 5：基本情報入力</option>
+          <option value="6">STEP 6：試験別設問（準備中）</option>
+          <option value="7" disabled>STEP 7：最終確認（未実装）</option>
+        </select>
+        <small>画面選択時のみ前段階の確認を省略します。</small>
       </div>
 
       <div id="progressLabel" class="progress-label">
@@ -541,7 +552,7 @@ textarea.question-input {
 
 <section id="step6" class="panel" hidden>
   <h2>試験別設問</h2>
-  <p>基本情報の入力が完了しました。試験別設問の画面は次工程で実装します。</p>
+  <p>試験別設問の画面は次工程で実装します。</p>
   <button class="back-button" onclick="goToStep(5)">戻る</button>
 </section>
 
@@ -929,15 +940,24 @@ function updateNextButtons() {
 
 
 // ステップ間の画面遷移
-function goToStep(step) {
+function jumpPreviewStep(value) {
+  if (formConfig?.mode !== "PREVIEW" || formConfig.submission_allowed !== false) return;
+  const step = Number(value);
+  if (!Number.isInteger(step) || step < 1 || step > 6) return;
+  goToStep(step, true);
+}
+
+function goToStep(step, previewJump = false) {
 
   if (!formConfig) {
     return;
   }
 
 
+  const bypass = previewJump === true && formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false;
+
   // 次の画面へ進む場合の確認
-  if (step > currentStep) {
+  if (!bypass && step > currentStep) {
 
     if (
       currentStep === 1 &&
@@ -963,11 +983,11 @@ function goToStep(step) {
   }
 
 
-  if (step === 6 && (currentStep !== 5 || !questionsReady(formConfig.questions.common, "commonQuestionArea"))) return;
+  if (!bypass && step === 6 && (currentStep !== 5 || !questionsReady(formConfig.questions.common, "commonQuestionArea"))) return;
 
   // 試験別確認事項が0件の場合はスキップ
   if (
-    step === 3 &&
+    !bypass && step === 3 &&
     formConfig.checks.specific.length === 0
   ) {
 
@@ -981,7 +1001,7 @@ function goToStep(step) {
 }
 
 // 応募意思とLINE認証の確認
-if (step >= 5 && !applicationStarted) {
+if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false)) {
   return;
 }
 
@@ -995,6 +1015,9 @@ if (step >= 5 && !applicationStarted) {
   }
 
   currentStep = step;
+  if (formConfig.mode === "PREVIEW") {
+    document.getElementById("previewStepSelect").value = String(step);
+  }
 
 
   // STEP番号の更新
@@ -1861,7 +1884,7 @@ function questionsReady(items, areaId) {
 }
 function updateQuestionNextButton() {
   const button = document.getElementById("commonQuestionNextButton");
-  if (button) button.disabled = !formConfig || !applicationStarted || !questionsReady(formConfig.questions.common, "commonQuestionArea");
+  if (button) button.disabled = !formConfig || (!applicationStarted && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false)) || !questionsReady(formConfig.questions.common, "commonQuestionArea");
 }
 
 // 連絡用メールが認証用として利用可能か確認
