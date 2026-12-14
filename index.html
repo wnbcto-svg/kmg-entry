@@ -315,6 +315,15 @@ textarea.question-input {
 
 .question-error { color: #b3261e; font-size: 12px; margin-top: 6px; }
 .question-input[aria-invalid="true"] { border-color: #b3261e; }
+
+.review-section { margin: 20px 0; border: 1px solid #dce2df; border-radius: 10px; padding: 12px; }
+.review-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.review-heading h3 { margin:0; font-size:16px; }
+.review-heading button { width:auto; margin:0; padding:7px 12px; font-size:13px; flex-shrink:0; }
+.review-row { padding:10px 0; border-top:1px solid #e5e9e7; }
+.review-label { font-size:13px; color:#52635d; }
+.review-value { margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; font-weight:500; }
+.review-note { font-size:13px; color:#52635d; }
 </style>
 
 </head>
@@ -350,7 +359,7 @@ textarea.question-input {
           <option value="4">STEP 4：応募意思確認</option>
           <option value="5">STEP 5：基本情報入力</option>
           <option value="6">STEP 6：試験別設問</option>
-          <option value="7">STEP 7：最終確認（準備中）</option>
+          <option value="7">STEP 7：最終確認</option>
         </select>
         <small>画面選択時のみ前段階の確認を省略します。</small>
       </div>
@@ -561,7 +570,10 @@ textarea.question-input {
 
 <section id="step7" class="panel" hidden>
   <h2>最終確認</h2>
-  <p>最終確認画面は次工程で実装します。応募データはまだ送信されません。</p>
+  <p>入力内容をご確認ください。修正する場合は各項目の「修正する」を押してください。</p>
+  <div id="reviewArea"></div>
+  <p class="review-note">現在は確認画面の動作確認段階です。応募データは送信されません。</p>
+  <button disabled>この内容で応募する（準備中）</button>
   <button class="back-button" onclick="goToStep(6)">戻る</button>
 </section>
 <!-- 応募しない場合の終了画面 -->
@@ -957,6 +969,61 @@ function jumpPreviewStep(value) {
   goToStep(step, true);
 }
 
+
+function renderReview() {
+  const area = document.getElementById("reviewArea");
+  area.replaceChildren();
+  function section(title, editStep) {
+    const box = document.createElement("section");
+    box.className = "review-section";
+    const heading = document.createElement("div");
+    heading.className = "review-heading";
+    const h = document.createElement("h3"); h.textContent = title;
+    heading.appendChild(h);
+    if (editStep) {
+      const b = document.createElement("button"); b.type = "button";
+      b.className = "back-button"; b.textContent = "修正する";
+      b.addEventListener("click", () => goToStep(editStep)); heading.appendChild(b);
+    }
+    box.appendChild(heading); area.appendChild(box); return box;
+  }
+  function row(box, label, value) {
+    const r = document.createElement("div"); r.className = "review-row";
+    const l = document.createElement("div"); l.className = "review-label"; l.textContent = label;
+    const v = document.createElement("div"); v.className = "review-value"; v.textContent = value;
+    r.append(l,v); box.appendChild(r);
+  }
+  function answerLabel(item) {
+    const raw = answers[item.field_key];
+    const options = new Map(parseOptions(item.options).map(o => [o.value,o.label]));
+    if (item.input_type === "checkbox") return Array.isArray(raw) && raw.length ? raw.map(v => options.get(v) ?? "不明な選択肢").join("、") : "未回答";
+    const value = normalizeAnswer(item,raw);
+    if (!value.trim()) return "未回答";
+    if (["radio","select"].includes(item.input_type)) return options.get(value) ?? "不明な選択肢";
+    if (item.input_type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y,m,d] = value.split("-"); return `${y}年${Number(m)}月${Number(d)}日`;
+    }
+    return value + (item.unit ? " " + item.unit : "");
+  }
+  function questionSection(title, items, areaId, editStep) {
+    const box = section(title,items.length ? editStep : null);
+    const visible = new Set(Array.from(document.getElementById(areaId).querySelectorAll(".question-item[data-field-key]")).filter(el => !el.hidden).map(el => el.dataset.fieldKey));
+    const shown = items.filter(item => visible.has(item.field_key));
+    if (!shown.length) row(box,"設問","該当する設問はありません");
+    shown.forEach(item => row(box,item.title,answerLabel(item)));
+  }
+  row(section("応募試験"),"試験名",formConfig.study.study_name);
+  row(section("募集概要",1),"募集概要の確認",document.getElementById("pdfConfirmed").checked ? "確認済み" : "未確認");
+  for (const [type,title,step] of [["common","共通確認事項",2],["specific","試験別確認事項",3]]) {
+    const items = formConfig.checks[type];
+    const box = section(title,items.length ? step : null);
+    if (!items.length) row(box,"確認事項","該当する確認事項はありません");
+    items.forEach(item => row(box,item.title,checkStates[type][item.check_id] === true ? "確認済み" : "未確認"));
+  }
+  questionSection("基本情報",formConfig.questions.common,"commonQuestionArea",5);
+  questionSection("試験別回答",formConfig.questions.specific,"specificQuestionArea",6);
+}
+
 function goToStep(step, previewJump = false) {
 
   if (!formConfig) {
@@ -1029,6 +1096,7 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
   }
 
   currentStep = step;
+  if (step === 7) renderReview();
   if (formConfig.mode === "PREVIEW") {
     document.getElementById("previewStepSelect").value = String(step);
   }
