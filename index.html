@@ -533,7 +533,6 @@ textarea.question-input {
   </p>
 
   <div id="commonQuestionArea"></div>
-  <div id="eligibilityNotice" role="status" hidden style="padding:14px;margin:12px 0;border:1px solid #d9b7b2;border-radius:8px;background:#fff5f3;color:#8b3028">今回の試験の応募条件に該当しないため、ご応募いただけません。回答に誤りがある場合は修正してください。</div>
 
   <button
     id="commonQuestionNextButton"
@@ -1705,6 +1704,16 @@ if (type === "radio" || type === "checkbox") {
     }
 
 
+    if (areaId === "commonQuestionArea" && key === "pregnancy_nursing") {
+      const notice = document.createElement("div");
+      notice.id = "eligibilityNotice";
+      notice.setAttribute("role", "status");
+      notice.hidden = true;
+      notice.style.cssText = "padding:14px;margin:12px 0 0;border:1px solid #d9b7b2;border-radius:8px;background:#fff5f3;color:#8b3028";
+      notice.textContent = "今回の試験の応募条件に該当しないため、ご応募いただけません。回答に誤りがある場合は修正してください。";
+      box.appendChild(notice);
+    }
+
     area.appendChild(box);
 
   });
@@ -1907,7 +1916,8 @@ function updateQuestionNextButton() {
   const button = document.getElementById("commonQuestionNextButton");
   const blocked = !formConfig || (!applicationStarted && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false));
   const excluded = reproductiveExcluded();
-  document.getElementById("eligibilityNotice").hidden = !excluded;
+  const notice = document.getElementById("eligibilityNotice");
+  if (notice) notice.hidden = !excluded;
   const commonReady = !blocked && !excluded && questionsReady(formConfig.questions.common, "commonQuestionArea");
   if (button) button.disabled = !commonReady;
   const specific = document.getElementById("specificQuestionNextButton");
