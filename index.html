@@ -533,6 +533,7 @@ textarea.question-input {
   </p>
 
   <div id="commonQuestionArea"></div>
+  <div id="eligibilityNotice" role="status" hidden style="padding:14px;margin:12px 0;border:1px solid #d9b7b2;border-radius:8px;background:#fff5f3;color:#8b3028">今回の試験の応募条件に該当しないため、ご応募いただけません。回答に誤りがある場合は修正してください。</div>
 
   <button
     id="commonQuestionNextButton"
@@ -965,6 +966,8 @@ function goToStep(step, previewJump = false) {
 
 
   const bypass = previewJump === true && formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false;
+
+  if (!bypass && step > currentStep && step >= 6 && reproductiveExcluded()) return;
 
   // 次の画面へ進む場合の確認
   if (!bypass && step > currentStep) {
@@ -1895,13 +1898,20 @@ function questionsReady(items, areaId) {
     return questionReady(item, answers[item.field_key], Boolean(input?.validity?.badInput));
   });
 }
+function reproductiveExcluded() {
+  if (!formConfig || formConfig.study.use_reproductive_check !== true) return false;
+  const box = document.querySelector('#commonQuestionArea .question-item[data-field-key="pregnancy_nursing"]');
+  return Boolean(box && !box.hidden && answers.pregnancy_nursing === "yes");
+}
 function updateQuestionNextButton() {
   const button = document.getElementById("commonQuestionNextButton");
   const blocked = !formConfig || (!applicationStarted && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false));
-  const commonReady = !blocked && questionsReady(formConfig.questions.common, "commonQuestionArea");
+  const excluded = reproductiveExcluded();
+  document.getElementById("eligibilityNotice").hidden = !excluded;
+  const commonReady = !blocked && !excluded && questionsReady(formConfig.questions.common, "commonQuestionArea");
   if (button) button.disabled = !commonReady;
   const specific = document.getElementById("specificQuestionNextButton");
-  if (specific) specific.disabled = blocked || (!commonReady && formConfig.mode !== "PREVIEW") || !questionsReady(formConfig.questions.specific, "specificQuestionArea");
+  if (specific) specific.disabled = blocked || excluded || (!commonReady && formConfig.mode !== "PREVIEW") || !questionsReady(formConfig.questions.specific, "specificQuestionArea");
 }
 
 // 連絡用メールが認証用として利用可能か確認
