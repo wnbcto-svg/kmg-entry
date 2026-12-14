@@ -1063,6 +1063,7 @@ function goToStep(step, previewJump = false) {
 
 
   if (!bypass && step === 6 && currentStep === 5 && !questionsReady(formConfig.questions.common, "commonQuestionArea")) return;
+  if (!bypass && step === 7 && (bmiOutside(bmiReading(), formConfig.study.bmi) || (formConfig.study.bmi?.enabled && !bmiReading()))) return;
   if (!bypass && step === 7 && (currentStep !== 6 || (formConfig.mode !== "PREVIEW" && !questionsReady(formConfig.questions.common, "commonQuestionArea")) || !questionsReady(formConfig.questions.specific, "specificQuestionArea"))) return;
   if (!bypass && step === 6 && formConfig.questions.specific.length === 0) step = currentStep === 7 ? 5 : 7;
 
@@ -1782,6 +1783,25 @@ if (type === "radio" || type === "checkbox") {
       box.appendChild(notice);
     }
 
+    if (key === "weight") {
+      const panel = document.createElement("div");
+      panel.id = "bmiPanel";
+      panel.hidden = true;
+      panel.style.cssText = "padding:14px;margin-top:12px;border-radius:8px;background:#f3f5f4";
+      const label = document.createElement("div");
+      label.textContent = "BMI（自動計算）";
+      const value = document.createElement("strong");
+      value.id = "bmiValue";
+      value.style.cssText = "display:block;font-size:26px;color:#214e46";
+      const notice = document.createElement("div");
+      notice.id = "bmiNotice";
+      notice.hidden = true;
+      notice.setAttribute("role", "status");
+      notice.style.cssText = "padding:12px;margin-top:8px;border:1px solid #d9b7b2;border-radius:8px;background:#fff5f3;color:#8b3028";
+      notice.textContent = "今回の試験のBMIに関する応募条件を満たしていないため、ご応募いただけません。身長・体重に入力誤りがないかご確認ください。";
+      panel.append(label,value,notice);
+      box.appendChild(panel);
+    }
     area.appendChild(box);
 
   });
@@ -1975,6 +1995,49 @@ function questionsReady(items, areaId) {
     return questionReady(item, answers[item.field_key], Boolean(input?.validity?.badInput));
   });
 }
+function bmiReading() {
+  if (!formConfig) return null;
+  const items = [...formConfig.questions.common, ...formConfig.questions.specific];
+  const values = [];
+  for (const [key, unit] of [["height", "cm"], ["weight", "kg"]]) {
+    const item = items.find(q => q.field_key === key);
+    const box = document.querySelector('.question-item[data-field-key="' + key + '"]');
+    const input = box?.querySelector("input");
+    if (!item || item.input_type !== "number" || item.unit !== unit || !box || box.hidden || !input) return null;
+    const raw = normalizeAnswer(item, answers[key]);
+    if (!raw || !questionReady(item, raw, Boolean(input.validity.badInput))) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    values.push(n);
+  }
+  const [height, weight] = values;
+  return {height, weight, value: weight * 10000 / (height * height)};
+}
+function bmiOutside(reading, config) {
+  if (!config?.enabled || !reading) return false;
+  // Cross multiplication avoids division rounding at exact boundaries.
+  const left = reading.weight * 10000;
+  const square = reading.height * reading.height;
+  const compare = bound => {
+    const right = bound * square;
+    const delta = left - right;
+    return Math.abs(delta) <= Number.EPSILON * 8 * Math.max(Math.abs(left), Math.abs(right)) ? 0 : Math.sign(delta);
+  };
+  if (config.min !== null && (config.min_operator === "GTE" ? compare(config.min) < 0 : compare(config.min) <= 0)) return true;
+  if (config.max !== null && (config.max_operator === "LTE" ? compare(config.max) > 0 : compare(config.max) >= 0)) return true;
+  return false;
+}
+function updateBmiDisplay() {
+  const reading = bmiReading();
+  const panel = document.getElementById("bmiPanel");
+  const excluded = bmiOutside(reading, formConfig?.study.bmi);
+  if (panel) {
+    panel.hidden = !reading;
+    document.getElementById("bmiValue").textContent = reading ? reading.value.toFixed(2) : "";
+    document.getElementById("bmiNotice").hidden = !excluded;
+  }
+  return excluded;
+}
 function reproductiveExcluded() {
   if (!formConfig || formConfig.study.use_reproductive_check !== true) return false;
   const box = document.querySelector('#commonQuestionArea .question-item[data-field-key="pregnancy_nursing"]');
@@ -1984,12 +2047,14 @@ function updateQuestionNextButton() {
   const button = document.getElementById("commonQuestionNextButton");
   const blocked = !formConfig || (!applicationStarted && !(formConfig.mode === "PREVIEW" && formConfig.submission_allowed === false));
   const excluded = reproductiveExcluded();
+  const bmiExcluded = updateBmiDisplay();
+  const bmiMissing = Boolean(formConfig?.study.bmi?.enabled && !bmiReading());
   const notice = document.getElementById("eligibilityNotice");
   if (notice) notice.hidden = !excluded;
   const commonReady = !blocked && !excluded && questionsReady(formConfig.questions.common, "commonQuestionArea");
   if (button) button.disabled = !commonReady;
   const specific = document.getElementById("specificQuestionNextButton");
-  if (specific) specific.disabled = blocked || excluded || (!commonReady && formConfig.mode !== "PREVIEW") || !questionsReady(formConfig.questions.specific, "specificQuestionArea");
+  if (specific) specific.disabled = blocked || excluded || bmiExcluded || bmiMissing || (!commonReady && formConfig.mode !== "PREVIEW") || !questionsReady(formConfig.questions.specific, "specificQuestionArea");
 }
 
 // 連絡用メールが認証用として利用可能か確認
