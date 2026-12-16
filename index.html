@@ -1010,7 +1010,14 @@ function renderReview() {
     const visible = new Set(Array.from(document.getElementById(areaId).querySelectorAll(".question-item[data-field-key]")).filter(el => !el.hidden).map(el => el.dataset.fieldKey));
     const shown = items.filter(item => visible.has(item.field_key));
     if (!shown.length) row(box,"設問","該当する設問はありません");
-    shown.forEach(item => row(box,item.title,answerLabel(item)));
+    const reading = bmiReading();
+    shown.forEach(item => {
+      row(box,item.title,answerLabel(item));
+      if (item.field_key === "weight" && (reading || formConfig.study.bmi?.enabled || formConfig.questions.common.concat(formConfig.questions.specific).some(q => q.field_key === "height"))) {
+        row(box,"BMI（自動計算）",reading ? reading.value.toFixed(2) : "未算出");
+        if (bmiOutside(reading,formConfig.study.bmi)) row(box,"BMIに関する応募条件","条件を満たしていません。身長・体重をご確認ください。");
+      }
+    });
   }
   row(section("応募試験"),"試験名",formConfig.study.study_name);
   row(section("募集概要",1),"募集概要の確認",document.getElementById("pdfConfirmed").checked ? "確認済み" : "未確認");
