@@ -527,7 +527,7 @@ textarea.question-input {
     戻る
   </button>
 
-  <p id="applicationMessage"></p>
+  <p id="applicationMessage" role="status" aria-live="polite" style="white-space:pre-wrap"></p>
 
 </section>
 
@@ -576,6 +576,14 @@ textarea.question-input {
   <button id="submitButton" onclick="submitApplication()" disabled>この内容で応募する（準備中）</button>
   <p id="submitMessage" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
   <button class="back-button" onclick="goToStep(6)">戻る</button>
+</section>
+<section id="duplicatePanel" class="panel" hidden>
+  <h2 tabindex="-1">すでにご応募いただいております</h2>
+  <p>本試験へのご応募は、すでに受け付けております。</p>
+  <p>改めてご入力いただく必要はございません。</p>
+  <p>応募内容の変更等をご希望の場合は、研究事務局までお問い合わせください。</p>
+  <button onclick="closeDuplicatePanel()">画面を閉じる</button>
+  <p id="duplicateCloseMessage" role="status"></p>
 </section>
 <section id="receiptPanel" class="panel" hidden>
   <h2>TEST応募を受け付けました</h2>
@@ -1046,7 +1054,7 @@ function renderReview() {
 }
 
 function goToStep(step, previewJump = false) {
-  if (submissionLocked) return;
+  if (submissionLocked || entryCheckInProgress || applicationEnded) return;
 
   if (!formConfig) {
     return;
@@ -1237,67 +1245,90 @@ let applicationStarted = false;
 
 
 // 「応募する」を選択した場合
-async function startApplication() {
+let entryCheckInProgress = false;
+let applicationEnded = false;
 
-  const button =
-    document.getElementById("applyButton");
-
-  const message =
-    document.getElementById("applicationMessage");
-
-  button.disabled = true;
-  message.textContent = "";
-
+function closeDuplicatePanel() {
   try {
-
-    // LINEログイン状態の確認
-    if (!liff.isLoggedIn()) {
-
-      message.textContent =
-        "LINEアプリから応募URLを開き直してください。";
-
-      return;
-
-    }
-
-    // LINE認証トークンを取得できるか確認
-    const idToken = liff.getIDToken();
-
-    if (!idToken) {
-
-      throw new Error(
-        "LINE認証情報を取得できません。"
-      );
-
-    }
-
-    // 応募意思を保持
-    applicationStarted = true;
-
-    
-
-    // 基本情報入力画面へ進む
-    goToStep(5);
-
-  } catch (error) {
-
-    applicationStarted = false;
-
-    message.textContent =
-      "LINE認証情報を取得できませんでした。" +
-      "再度お試しください。";
-
-  } finally {
-
-    button.disabled = false;
-
-  }
-
+    if (liff.isInClient()) { liff.closeWindow(); return; }
+  } catch (_) {}
+  document.getElementById("duplicateCloseMessage").textContent = "ブラウザを閉じてください。";
 }
 
+function showDuplicateApplication() {
+  applicationEnded = true;
+  applicationStarted = false;
+  Object.keys(answers).forEach(key => delete answers[key]);
+  for (const id of ["commonQuestionArea", "specificQuestionArea", "reviewArea"]) {
+    document.getElementById(id).replaceChildren();
+  }
+  const panel = document.getElementById("duplicatePanel");
+  document.querySelector("main").appendChild(panel);
+  document.getElementById("formArea").hidden = true;
+  panel.hidden = false;
+  window.scrollTo(0, 0);
+  panel.querySelector("h2").focus();
+}
+
+async function startApplication() {
+  if (entryCheckInProgress || applicationEnded || currentStep !== 4 || !formConfig) return;
+  const message = document.getElementById("applicationMessage");
+  const buttons = [...document.querySelectorAll("#step4 button")];
+  const prior = buttons.map(b => b.disabled);
+  entryCheckInProgress = true;
+  applicationStarted = false;
+  buttons.forEach(b => b.disabled = true);
+  message.textContent = "応募状況を確認しています…";
+  let proceed = false;
+  let timer;
+  try {
+    if (!liff.isLoggedIn()) {
+      message.textContent = "LINEアプリから応募URLを開き直してください。";
+      return;
+    }
+    const idToken = liff.getIDToken();
+    if (!idToken) {
+      message.textContent = "LINE認証情報を取得できません。応募URLを開き直してください。";
+      return;
+    }
+    // プレビューは従来どおり照会せず、登録不可のまま進む。
+    if (formConfig.mode === "PREVIEW") { proceed = true; return; }
+    // 本番はGAS側で停止中。照会成功時だけ入力を許可する。
+    const controller = new AbortController();
+    timer = setTimeout(() => controller.abort(), 20000);
+    const response = await fetch(API_URL, {
+      method: "POST", headers: {"Content-Type": "text/plain;charset=UTF-8"},
+      body: JSON.stringify({
+        action: formConfig.mode === "TEST" ? "check_entry_test" : "check_entry",
+        study: formConfig.study.study_id, src: formConfig.source.source_id, idToken
+      }), cache: "no-store", signal: controller.signal
+    });
+    if (!response.ok) throw new Error("HTTP");
+    const result = await response.json();
+    if (result.success === true && result.code === "ENTRY_AVAILABLE") {
+      proceed = true;
+    } else if (result.success === false && result.code === "DUPLICATE_ENTRY") {
+      showDuplicateApplication();
+    } else {
+      message.textContent = result.message || "応募状況を確認できませんでした。時間をおいて再度お試しください。";
+    }
+  } catch (_) {
+    message.textContent = "応募状況を確認できませんでした。通信環境をご確認のうえ、もう一度「応募する」を押してください。";
+  } finally {
+    clearTimeout(timer);
+    entryCheckInProgress = false;
+    if (!applicationEnded) buttons.forEach((b,i) => b.disabled = prior[i]);
+    if (proceed && !applicationEnded) {
+      message.textContent = "";
+      applicationStarted = true;
+      goToStep(5);
+    }
+  }
+}
 
 // 「応募しない」を選択した場合
 function declineApplication() {
+  if (entryCheckInProgress || applicationEnded) return;
 
   // 入力済みの回答を破棄
 Object.keys(answers).forEach(key => {
