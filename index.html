@@ -350,7 +350,7 @@ textarea.question-input {
 
       <div id="previewBanner"
            class="preview-banner" hidden>
-        事務局プレビュー・登録不可
+        <span id="modeLabel">事務局プレビュー・登録不可</span>
         <label for="previewStepSelect" style="display:block;margin-top:10px">表示する画面を選択</label>
         <select id="previewStepSelect" class="question-input" onchange="jumpPreviewStep(this.value)">
           <option value="1">STEP 1：募集概要</option>
@@ -572,9 +572,17 @@ textarea.question-input {
   <h2>最終確認</h2>
   <p>入力内容をご確認ください。修正する場合は各項目の「修正する」を押してください。</p>
   <div id="reviewArea"></div>
-  <p class="review-note">現在は確認画面の動作確認段階です。応募データは送信されません。</p>
-  <button disabled>この内容で応募する（準備中）</button>
+  <p class="review-note" id="submitNote">現在、本番応募は停止中です。</p>
+  <button id="submitButton" onclick="submitApplication()" disabled>この内容で応募する（準備中）</button>
+  <p id="submitMessage" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
   <button class="back-button" onclick="goToStep(6)">戻る</button>
+</section>
+<section id="receiptPanel" class="panel" hidden>
+  <h2>TEST応募を受け付けました</h2>
+  <p>受付番号：<strong id="receiptNumber"></strong></p>
+  <p>受付日時：<span id="receiptAt"></span></p>
+  <p>これはテスト登録です。本番応募ではありません。</p>
+  <button onclick="if(liff.isInClient()) liff.closeWindow(); else this.textContent='ブラウザを閉じてください';">閉じる</button>
 </section>
 <!-- 応募しない場合の終了画面 -->
 <section id="declinePanel" class="panel" hidden>
@@ -646,7 +654,7 @@ textarea.question-input {
       let response;
 
       // 事務局プレビューの場合
-      if (params.mode === "preview") {
+      if (["preview", "test"].includes(params.mode)) {
 
         const idToken = liff.getIDToken();
 
@@ -704,7 +712,13 @@ textarea.question-input {
 
   // 管理者プレビューの表示
   document.getElementById("previewBanner")
-    .hidden = config.mode !== "PREVIEW";
+    .hidden = !["PREVIEW", "TEST"].includes(config.mode);
+  if (config.mode === "TEST") {
+    document.getElementById("modeLabel").textContent = "管理者限定TEST応募・架空データのみ使用";
+    document.getElementById("previewStepSelect").hidden = true;
+    document.querySelector('label[for="previewStepSelect"]').hidden = true;
+    document.querySelector("#previewBanner small").hidden = true;
+  }
 
   // PDFのファイルIDを取得
   const pdfId = String(
@@ -1032,6 +1046,7 @@ function renderReview() {
 }
 
 function goToStep(step, previewJump = false) {
+  if (submissionLocked) return;
 
   if (!formConfig) {
     return;
@@ -1104,7 +1119,7 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
   }
 
   currentStep = step;
-  if (step === 7) renderReview();
+  if (step === 7) { renderReview(); updateSubmitButton(); }
   if (formConfig.mode === "PREVIEW") {
     document.getElementById("previewStepSelect").value = String(step);
   }
@@ -1161,7 +1176,7 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
 
         // プレビューの場合のみ、この段階でログインを要求
         if (
-          params.mode === "preview" &&
+          ["preview", "test"].includes(params.mode) &&
           !liff.isLoggedIn()
         ) {
 
@@ -1187,7 +1202,7 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
         }
 
         if (
-          params.mode === "preview" &&
+          ["preview", "test"].includes(params.mode) &&
           formConfig.mode !== "PREVIEW"
         ) {
 
@@ -1197,6 +1212,13 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
 
         }
 
+        if (params.mode === "test") {
+          if (formConfig.mode !== "PREVIEW" || !formConfig.recruit_status?.available || formConfig.warnings?.length) {
+            showError("TEST応募には受付期間内の正常な試験設定が必要です。");
+            return;
+          }
+          formConfig.mode = "TEST";
+        }
         renderForm(formConfig);
 
       } catch (error) {
@@ -2125,6 +2147,79 @@ function copyContactEmail() {
 
 }
     
+let submissionLocked = false;
+let requestId = null;
+function readyToSubmit() {
+  return formConfig?.mode === "TEST" && applicationStarted && currentStep === 7 &&
+    document.getElementById("pdfConfirmed").checked &&
+    allRequiredChecked(formConfig.checks.common,"common") &&
+    allRequiredChecked(formConfig.checks.specific,"specific") &&
+    questionsReady(formConfig.questions.common,"commonQuestionArea") &&
+    questionsReady(formConfig.questions.specific,"specificQuestionArea") &&
+    !reproductiveExcluded() && !bmiOutside(bmiReading(),formConfig.study.bmi) &&
+    (!formConfig.study.bmi?.enabled || Boolean(bmiReading()));
+}
+function updateSubmitButton() {
+  const button = document.getElementById("submitButton");
+  button.disabled = submissionLocked || !readyToSubmit();
+  if (formConfig?.mode === "TEST") {
+    button.textContent = "この内容でTEST応募する";
+    document.getElementById("submitNote").textContent = "架空データをTESTとして保存します。実在する応募者の情報は入力しないでください。";
+  } else if (formConfig?.mode === "PREVIEW") {
+    document.getElementById("submitNote").textContent = "事務局プレビューでは登録できません。";
+  }
+}
+function lockSubmission(locked) {
+  submissionLocked = locked;
+  document.querySelectorAll("#step7 button").forEach(b => b.disabled = locked);
+  updateSubmitButton();
+}
+async function submitApplication() {
+  if (submissionLocked || !readyToSubmit()) return;
+  const message = document.getElementById("submitMessage");
+  const token = liff.getIDToken();
+  if (!token) { message.textContent = "LINE認証を確認できません。"; return; }
+  if (!globalThis.crypto?.randomUUID) { message.textContent = "このブラウザでは安全な受付IDを生成できません。"; return; }
+  requestId = requestId || crypto.randomUUID();
+  const study = formConfig.study;
+  const payload = {
+    action:"submit_entry_test", study:study.study_id, src:formConfig.source.source_id,
+    idToken:token, request_id:requestId,
+    versions:{pdf:study.pdf_version,check_common:study.check_common_version,check_study:study.check_study_version,question_common:study.question_common_version,question_study:study.question_study_version},
+    pdf_confirmed:true, checks:{common:{...checkStates.common},specific:{...checkStates.specific}},
+    answers:JSON.parse(JSON.stringify(answers))
+  };
+  lockSubmission(true);
+  message.textContent = "受付処理中です。画面を閉じないでください。";
+  try {
+    const response = await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload),cache:"no-store"});
+    if (!response.ok) throw new Error("HTTP");
+    const result = await response.json();
+    if (result.success === true && ["SAVED","ALREADY_SAVED"].includes(result.code) && result.receipt_number) {
+      document.getElementById("receiptNumber").textContent = result.receipt_number;
+      document.getElementById("receiptAt").textContent = result.entry_at || "";
+      const panel = document.getElementById("receiptPanel");
+      document.querySelector("main").appendChild(panel);
+      document.getElementById("formArea").hidden = true;
+      document.getElementById("reviewArea").replaceChildren();
+      document.getElementById("commonQuestionArea").replaceChildren();
+      document.getElementById("specificQuestionArea").replaceChildren();
+      Object.keys(answers).forEach(key => delete answers[key]);
+      panel.hidden = false;
+      window.scrollTo(0,0);
+      return;
+    }
+    message.textContent = result.message || "受付できませんでした。";
+    if (Array.isArray(result.errors)) message.textContent += "\n" + result.errors.join("\n");
+    if (["CHECK_INVALID","ANSWER_INVALID","AGE_INELIGIBLE","REPRODUCTIVE_INELIGIBLE","BMI_INELIGIBLE","SERVER_BUSY","ACCESS_DENIED"].includes(result.code)) {
+      lockSubmission(false);
+    } else {
+      message.textContent += "\n再応募せず、事務局で受付状況を確認してください。";
+    }
+  } catch (_) {
+    message.textContent = "受付結果が不明です。再応募せず、事務局で受付状況を確認してください。";
+  }
+}
     initialize();
 
   </script>
