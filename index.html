@@ -324,6 +324,11 @@ textarea.question-input {
 .review-label { font-size:13px; color:#52635d; }
 .review-value { margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; font-weight:500; }
 .review-note { font-size:13px; color:#52635d; }
+.address-lookup { margin-top: 10px; }
+.address-lookup-button { margin: 0; padding: 10px 12px; font-size: 14px; }
+.address-lookup-status { font-size: 13px; margin-top: 8px; line-height: 1.6; color: #36534b; }
+.address-lookup-status:empty { margin: 0; }
+.address-choice { margin: 6px 0 0; background: #f3f5f4; color: #214e46; border: 1px solid #a9bdb7; padding: 10px; font-size: 14px; text-align: left; }
 </style>
 
 </head>
@@ -808,6 +813,7 @@ renderQuestions(
 );
 
 renderQuestions(config.questions.specific, "specificQuestionArea");
+installAddressLookup();
 document.getElementById("specificEmpty").hidden = config.questions.specific.length !== 0;
 // メールコピーボタンの表示状態を更新
 updateQuestionVisibility();
@@ -1126,6 +1132,7 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
 
   }
 
+  if (step !== currentStep) clearAddressLookup(addressLookup);
   currentStep = step;
   if (step === 7) { renderReview(); updateSubmitButton(); }
   if (formConfig.mode === "PREVIEW") {
@@ -1330,6 +1337,7 @@ async function startApplication() {
 function declineApplication() {
   if (entryCheckInProgress || applicationEnded) return;
 
+  clearAddressLookup(addressLookup);
   // 入力済みの回答を破棄
 Object.keys(answers).forEach(key => {
   delete answers[key];
@@ -1398,6 +1406,189 @@ document.getElementById("specificQuestionArea").replaceChildren();
 }
 // 回答内容の一時保持
 const answers = Object.create(null);
+
+// 郵便番号からの住所補完（対応設問が存在する試験のみ）
+let addressLookup = null;
+
+function postalDigits(raw) {
+  return String(raw ?? "").trim()
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[\s\-‐‑–－]/g, "");
+}
+
+function installAddressLookup() {
+  const keys = ["postal_code", "address_prefecture", "address_street"];
+  const items = [...formConfig.questions.common, ...formConfig.questions.specific];
+  const fields = keys.map(key => document.getElementById("question_" + key));
+  if (!fields.every(Boolean) || !fields.every(el => el.matches("input,select,textarea"))) return;
+  const [postal, pref, street] = fields;
+  const postalItem = items.find(item => item.field_key === keys[0]);
+  const box = postal.closest(".question-item");
+  const panel = document.createElement("div");
+  panel.className = "address-lookup";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "address-lookup-button";
+  button.textContent = "郵便番号から住所を検索";
+  const status = document.createElement("div");
+  status.className = "address-lookup-status";
+  status.setAttribute("role", "status");
+  const candidates = document.createElement("div");
+  panel.append(button, status, candidates);
+  box.appendChild(panel);
+  const s = addressLookup = {
+    fields, postal, pref, street, postalItem, panel, button, status, candidates,
+    serial: 0, controller: null, signature: "", busy: false
+  };
+  button.addEventListener("click", () => searchPostalAddress(s));
+}
+
+function addressSignature(s) {
+  return JSON.stringify([postalDigits(s.postal.value), s.pref.value, s.street.value]);
+}
+
+function addressFieldsVisible(s) {
+  return s.fields.every(el => el.isConnected && !el.closest(".question-item").hidden);
+}
+
+function clearAddressLookup(s) {
+  if (!s) return;
+  s.serial++;
+  if (s.controller) s.controller.abort();
+  s.controller = null;
+  s.busy = false;
+  s.candidates.replaceChildren();
+  s.status.textContent = "";
+  s.button.disabled = false;
+  s.signature = addressSignature(s);
+}
+
+function updateAddressLookup() {
+  const s = addressLookup;
+  if (!s) return;
+  const visible = addressFieldsVisible(s);
+  if (!visible || s.signature !== addressSignature(s)) clearAddressLookup(s);
+  s.panel.hidden = !visible;
+  s.button.disabled = s.busy;
+}
+
+async function searchPostalAddress(s) {
+  if (s !== addressLookup || !addressFieldsVisible(s) || s.busy) return;
+  clearAddressLookup(s);
+  const digits = postalDigits(s.postal.value);
+  if (!/^\d{7}$/.test(digits)) {
+    s.status.textContent = "郵便番号を7桁の数字で入力してください。";
+    s.postal.focus();
+    return;
+  }
+  s.postal.value = digits.slice(0, 3) + "-" + digits.slice(3);
+  answers.postal_code = s.postal.value;
+  updateQuestionVisibility();
+  validateInput(s.postalItem, s.postal);
+  const token = liff.getIDToken();
+  if (!token) {
+    s.status.textContent = "LINE認証を確認できません。住所を直接入力してください。";
+    return;
+  }
+  const serial = ++s.serial;
+  const step = currentStep;
+  const signature = addressSignature(s);
+  s.signature = signature;
+  const isCurrent = () => s === addressLookup && s.serial === serial &&
+    currentStep === step && addressFieldsVisible(s) && addressSignature(s) === signature;
+  const controller = new AbortController();
+  s.controller = controller;
+  s.busy = true;
+  s.button.disabled = true;
+  s.status.textContent = "住所を検索しています…";
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {"Content-Type": "text/plain;charset=UTF-8"},
+      body: JSON.stringify({action: "lookup_address", id_token: token, postal_code: digits}),
+      cache: "no-store",
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("HTTP");
+    const result = await response.json();
+    if (!isCurrent()) return;
+    if (result.success !== true || !Array.isArray(result.addresses)) {
+      s.status.textContent = (result.code === "ACCESS_DENIED")
+        ? "LINE認証を確認できません。住所を直接入力してください。"
+        : (result.message || "住所を自動取得できませんでした。住所を直接入力してください。");
+      return;
+    }
+    const candidates = result.addresses.filter(a =>
+      a && postalDigits(a.postal_code) === digits &&
+      typeof a.address_prefecture === "string" && a.address_prefecture.trim() &&
+      typeof a.address_street === "string" && a.address_street.trim());
+    if (!candidates.length) {
+      s.status.textContent = "該当する住所が見つかりません。住所を直接入力してください。";
+      return;
+    }
+    function choose(a) {
+      if (!isCurrent()) return;
+      applyPostalAddress(s, a);
+    }
+    if (candidates.length === 1) {
+      choose(candidates[0]);
+    } else {
+      s.status.textContent = "該当する住所を選択してください。";
+      for (const a of candidates) {
+        const choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "address-choice";
+        choice.textContent = a.address_prefecture + a.address_street;
+        choice.addEventListener("click", () => choose(a));
+        s.candidates.appendChild(choice);
+      }
+    }
+  } catch (_) {
+    if (isCurrent()) s.status.textContent = "住所を自動取得できませんでした。再検索するか、住所を直接入力してください。";
+  } finally {
+    clearTimeout(timer);
+    if (s.serial === serial) {
+      s.controller = null;
+      s.busy = false;
+      s.button.disabled = false;
+    }
+  }
+}
+
+function applyPostalAddress(s, a) {
+  let prefValue = a.address_prefecture;
+  if (s.pref.tagName === "SELECT") {
+    const option = Array.from(s.pref.options).find(o => o.value === prefValue || o.textContent.trim() === prefValue);
+    if (!option) {
+      s.status.textContent = "住所を自動入力できませんでした。住所を直接入力してください。";
+      return;
+    }
+    prefValue = option.value;
+  }
+  // 同じ町域なら入力済みの番地を残す。異なる住所は確認してから上書きする。
+  const oldStreet = s.street.value.trim();
+  const samePref = !s.pref.value || s.pref.value === prefValue;
+  const keepStreet = samePref && oldStreet.startsWith(a.address_street);
+  if ((!samePref || (oldStreet && !keepStreet)) &&
+      !window.confirm("入力済みの住所を検索結果で置き換えますか？")) {
+    s.status.textContent = "入力済みの住所を保持しました。";
+    s.candidates.replaceChildren();
+    return;
+  }
+  s.pref.value = prefValue;
+  if (!keepStreet) s.street.value = a.address_street;
+  answers.address_prefecture = s.pref.value;
+  answers.address_street = s.street.value;
+  clearAddressLookup(s);
+  updateQuestionVisibility();
+  const items = [...formConfig.questions.common, ...formConfig.questions.specific];
+  for (const field of [s.pref, s.street]) {
+    validateInput(items.find(item => item.field_key === field.name), field);
+  }
+  s.status.textContent = "住所を入力しました。番地などを確認・追記してください。";
+}
+
 
 
 // 選択肢の文字列を分解
@@ -1699,6 +1890,11 @@ if (type === "radio" || type === "checkbox") {
       }
 
 
+      if (key === "postal_code") {
+        input.inputMode = "numeric";
+        input.autocomplete = "postal-code";
+        input.placeholder = item.placeholder || "144-0043";
+      }
       if (item.validation === "PHONE_JP") {
         input.inputMode = "tel";
         input.placeholder = "09012345678";
@@ -1925,12 +2121,17 @@ function updateQuestionVisibility() {
     button.hidden = !input.value;
   });
   updateEmailCopyButton();
+  updateAddressLookup();
   updateQuestionNextButton();
 }
 
 // 入力形式の正規化と検証（必須判定は次工程）
 function normalizeAnswer(item, raw) {
   let v = String(raw ?? "");
+  if (item.field_key === "postal_code") {
+    const digits = postalDigits(v);
+    if (/^\d{7}$/.test(digits)) return digits.slice(0, 3) + "-" + digits.slice(3);
+  }
   const rule = String(item.validation || "");
   if (["PHONE_JP", "EMAIL", "EMAIL_APP", "INTEGER", "DECIMAL_1"].includes(rule) || item.input_type === "number") {
     v = v.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0)-0xFEE0));
@@ -2003,6 +2204,7 @@ function validationMessage(item, raw, badInput = false) {
   const rule = String(item.validation || "");
   if (badInput) return "正しい形式で入力してください。";
   if (!v) return "";
+  if (item.field_key === "postal_code" && !/^\d{3}-\d{4}$/.test(v)) return "郵便番号を7桁の数字で入力してください。";
   if (rule === "NAME" && /[\x00-\x1f\x7f]/.test(v)) return "氏名を正しく入力してください。";
   if (rule === "KATAKANA" && !/^[ァ-ヺー・ ヽヾ]+$/.test(v)) return "全角カタカナで入力してください。";
   if (rule === "BIRTH_DATE") {
