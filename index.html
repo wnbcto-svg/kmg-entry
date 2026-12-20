@@ -591,10 +591,10 @@ textarea.question-input {
   <p id="duplicateCloseMessage" role="status"></p>
 </section>
 <section id="receiptPanel" class="panel" hidden>
-  <h2>TEST応募を受け付けました</h2>
+  <h2 id="receiptTitle" tabindex="-1">ご応募を受け付けました</h2>
   <p>受付番号：<strong id="receiptNumber"></strong></p>
   <p>受付日時：<span id="receiptAt"></span></p>
-  <p>これはテスト登録です。本番応募ではありません。</p>
+  <p id="receiptNote"></p>
   <button onclick="if(liff.isInClient()) liff.closeWindow(); else this.textContent='ブラウザを閉じてください';">閉じる</button>
 </section>
 <!-- 応募しない場合の終了画面 -->
@@ -702,7 +702,8 @@ textarea.question-input {
         });
 
         response = await fetch(
-          API_URL + "?" + query.toString()
+          API_URL + "?" + query.toString(),
+          { cache: "no-store" }
         );
 
       }
@@ -1227,6 +1228,13 @@ if (step >= 5 && !applicationStarted && !bypass && !(formConfig.mode === "PREVIE
 
         }
 
+        // 通常応募はサーバーが明示的にLIVEを許可した場合のみ
+        if (!["preview", "test"].includes(params.mode) &&
+            !isLiveSubmissionAllowed(formConfig)) {
+          showError("現在、応募受付を準備しております。");
+          return;
+        }
+
         if (params.mode === "test") {
           if (formConfig.mode !== "PREVIEW" || !formConfig.recruit_status?.available || formConfig.warnings?.length) {
             showError("TEST応募には受付期間内の正常な試験設定が必要です。");
@@ -1300,7 +1308,11 @@ async function startApplication() {
     }
     // プレビューは従来どおり照会せず、登録不可のまま進む。
     if (formConfig.mode === "PREVIEW") { proceed = true; return; }
-    // 本番はGAS側で停止中。照会成功時だけ入力を許可する。
+    // TESTまたはGASが許可したLIVEのみ、照会成功時に入力を許可する。
+    if (!submissionAction(formConfig)) {
+      message.textContent = "現在、応募受付を準備しております。";
+      return;
+    }
     const controller = new AbortController();
     timer = setTimeout(() => controller.abort(), 20000);
     const response = await fetch(API_URL, {
@@ -2380,10 +2392,19 @@ function copyContactEmail() {
 
 }
     
+// URLパラメータではなく、サーバーから受け取った設定で応募モードを決定する。
+function isLiveSubmissionAllowed(config) {
+  return config?.mode === "LIVE" && config.submission_allowed === true;
+}
+function submissionAction(config) {
+  if (config?.mode === "TEST") return "submit_entry_test";
+  if (isLiveSubmissionAllowed(config)) return "submit_entry";
+  return null;
+}
 let submissionLocked = false;
 let requestId = null;
 function readyToSubmit() {
-  return formConfig?.mode === "TEST" && applicationStarted && currentStep === 7 &&
+  return Boolean(submissionAction(formConfig)) && !applicationEnded && applicationStarted && currentStep === 7 &&
     document.getElementById("pdfConfirmed").checked &&
     allRequiredChecked(formConfig.checks.common,"common") &&
     allRequiredChecked(formConfig.checks.specific,"specific") &&
@@ -2399,7 +2420,14 @@ function updateSubmitButton() {
     button.textContent = "この内容でTEST応募する";
     document.getElementById("submitNote").textContent = "架空データをTESTとして保存します。実在する応募者の情報は入力しないでください。";
   } else if (formConfig?.mode === "PREVIEW") {
+    button.textContent = "事務局プレビュー（登録不可）";
     document.getElementById("submitNote").textContent = "事務局プレビューでは登録できません。";
+  } else if (isLiveSubmissionAllowed(formConfig)) {
+    button.textContent = "この内容で応募する";
+    document.getElementById("submitNote").textContent = "応募後の内容変更は、再応募せず研究事務局へご連絡ください。";
+  } else {
+    button.textContent = "この内容で応募する（準備中）";
+    document.getElementById("submitNote").textContent = "現在、本番応募は停止中です。";
   }
 }
 function lockSubmission(locked) {
@@ -2415,8 +2443,11 @@ async function submitApplication() {
   if (!globalThis.crypto?.randomUUID) { message.textContent = "このブラウザでは安全な受付IDを生成できません。"; return; }
   requestId = requestId || crypto.randomUUID();
   const study = formConfig.study;
+  const action = submissionAction(formConfig);
+  const isTest = action === "submit_entry_test";
+  if (!action) return;
   const payload = {
-    action:"submit_entry_test", study:study.study_id, src:formConfig.source.source_id,
+    action, study:study.study_id, src:formConfig.source.source_id,
     idToken:token, request_id:requestId,
     versions:{pdf:study.pdf_version,check_common:study.check_common_version,check_study:study.check_study_version,question_common:study.question_common_version,question_study:study.question_study_version},
     pdf_confirmed:true, checks:{common:{...checkStates.common},specific:{...checkStates.specific}},
@@ -2429,6 +2460,14 @@ async function submitApplication() {
     if (!response.ok) throw new Error("HTTP");
     const result = await response.json();
     if (result.success === true && ["SAVED","ALREADY_SAVED"].includes(result.code) && result.receipt_number) {
+      applicationEnded = true;
+      applicationStarted = false;
+      document.getElementById("receiptTitle").textContent = isTest
+        ? "TEST応募を受け付けました"
+        : "ご応募を受け付けました";
+      document.getElementById("receiptNote").textContent = isTest
+        ? "これはテスト登録です。本番応募ではありません。"
+        : "受付番号をお控えください。今後のご案内は研究事務局からご連絡いたします。この受付は試験参加の確定を意味するものではありません。";
       document.getElementById("receiptNumber").textContent = result.receipt_number;
       document.getElementById("receiptAt").textContent = result.entry_at || "";
       const panel = document.getElementById("receiptPanel");
@@ -2438,8 +2477,16 @@ async function submitApplication() {
       document.getElementById("commonQuestionArea").replaceChildren();
       document.getElementById("specificQuestionArea").replaceChildren();
       Object.keys(answers).forEach(key => delete answers[key]);
+      checkStates.common = {};
+      checkStates.specific = {};
+      formConfig = null;
       panel.hidden = false;
       window.scrollTo(0,0);
+      document.getElementById("receiptTitle").focus();
+      return;
+    }
+    if (result.success === false && result.code === "DUPLICATE_ENTRY") {
+      showDuplicateApplication();
       return;
     }
     message.textContent = result.message || "受付できませんでした。";
